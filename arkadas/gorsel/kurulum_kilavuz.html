@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><style>
+  @page { size: A4; margin: 16mm 15mm 14mm; }
+  * { box-sizing: border-box; margin: 0; }
+  body { color: #1d1d1b; font: 10.5pt/1.45 "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 21pt; letter-spacing: -0.3px; line-height: 1.15; }
+  .alt { color: #55544f; margin: 5pt 0 14pt; font-size: 11pt; }
+  h2 { font-size: 14pt; margin: 0 0 9pt; display: flex; align-items: center; gap: 7pt; }
+  .etiket { font-size: 8pt; font-weight: 700; letter-spacing: 0.8px; background: #1d1d1b; color: #fff; padding: 2pt 6pt; border-radius: 3pt; }
+  .kutu { border: 1.3pt solid #1d1d1b; border-radius: 7pt; padding: 10pt 14pt 2pt; margin-bottom: 10pt; break-inside: avoid; }
+  .adim { display: grid; grid-template-columns: 22pt 1fr; gap: 9pt; margin-bottom: 10pt; }
+  .no { width: 22pt; height: 22pt; border-radius: 50%; background: #e4572e; color: #fff; font-weight: 800; font-size: 11pt; display: grid; place-items: center; }
+  .adim b { display: block; font-size: 11.5pt; margin-bottom: 1pt; }
+  .kod { font: 9.6pt/1.35 Menlo, Consolas, monospace; background: #f1efe9; border: 1pt solid #cfccc4; border-left: 3pt solid #e4572e; padding: 6pt 8pt; border-radius: 4pt; margin: 5pt 0 2pt; white-space: pre; font-variant-ligatures: none; }
+  .ipucu { color: #6a6963; font-size: 8.5pt; }
+  .not { color: #55544f; font-size: 9.5pt; margin-top: 3pt; }
+  .tus { display: inline-block; border: 1pt solid #1d1d1b; border-bottom-width: 2pt; border-radius: 3pt; padding: 0 4pt; font-size: 9pt; font-weight: 700; }
+  .terminal { border: 1.3pt solid #1d1d1b; border-radius: 7pt; overflow: hidden; margin-bottom: 12pt; break-inside: avoid; }
+  .bar { background: #1d1d1b; color: #c9c6be; font-size: 8.5pt; padding: 4pt 10pt; }
+  pre { background: #262624; color: #e9e6dd; font: 9pt/1.45 Menlo, Consolas, monospace; padding: 10pt 12pt; }
+  .v { color: #ffb347; font-weight: 700; } .y { color: #8fd18f; font-weight: 700; } .s { color: #8d8b84; }
+  .ikili { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; }
+  .bilgi { border-top: 1.5pt solid #1d1d1b; padding-top: 6pt; break-inside: avoid; margin-bottom: 10pt; }
+  .bilgi b { display: block; font-size: 11pt; margin-bottom: 2pt; }
+  ul { padding-left: 14pt; } li { margin-bottom: 3pt; }
+  .sayfa2 { break-before: page; }
+
+  .ek { width: 100%; border: 1pt solid #cfccc4; border-radius: 5pt; margin: 6pt 0 3pt; display: block; }
+  .yan { display: grid; grid-template-columns: 1fr 150pt; gap: 10pt; align-items: start; }
+  .uyari { border: 1.3pt solid #e4572e; border-radius: 7pt; padding: 9pt 12pt; margin-bottom: 12pt; break-inside: avoid; }
+  .uyari b { color: #b33d1a; }
+  .kablo { display: flex; align-items: center; gap: 8pt; font-weight: 700; font-size: 10pt; margin: 4pt 0; }
+  .cihaz { border: 1.3pt solid #1d1d1b; border-radius: 5pt; padding: 5pt 9pt; background: #f1efe9; }
+  .hat { flex: 0 0 60pt; border-top: 2.5pt solid #e4572e; position: relative; }
+</style></head>
+<body>
+  <h1>Seagate Personal Cloud'a nas-hafif kurulumu</h1>
+  <p class="alt">nas-hafif, Seagate'in ağır yazılımı yerine çalışan hafif bir sistemdir. Disk boşta durur, cihaz daha az ısınır. Tarayıcıdan dosya yönetimi, TV'ye yayın ve zamanlanmış kapanma sunar. <b>Seagate sistemi silinmez, dosyaların yerinde kalır.</b> Süre yaklaşık 10 dakika.</p>
+
+  <div class="uyari"><b>Yalnız tek diskli Personal Cloud içindir.</b> Kurulum önce cihazı kontrol eder; uymayan bir şey görürse hiçbir şeye dokunmadan durur. Gerekenler: Mac, Ethernet kablosu, Seagate kullanıcı adın ve parolan.</div>
+
+  <div class="kutu">
+    <h2><span class="etiket">1</span> Hazırlık · 3 dakika</h2>
+    <div class="adim"><div class="no">1</div><div><b>NAS'ı Ethernet kablosuyla Mac'e tak, NAS'ı aç.</b>
+      <div class="kablo"><span class="cihaz">Personal Cloud</span><span class="hat"></span><span class="cihaz">Mac</span></div>
+      Mac'te Ethernet girişi yoksa USB-C Ethernet çevirici kullan. Işık sabit yanana kadar bekle (yaklaşık 2 dakika).</div></div>
+    <div class="adim"><div class="no">2</div><div><b>Gelen <i>nas-hafif-kurulum.zip</i> dosyasına çift tıkla.</b>İndirilenler'de <i>nas-hafif-kurulum</i> klasörü oluşur.</div></div>
+  </div>
+
+  <div class="kutu">
+    <h2><span class="etiket">2</span> Kurulum · 5 dakika</h2>
+    <div class="adim"><div class="no">3</div><div><b>Terminal'i aç, aşağıdaki satırı yapıştır, Enter'a bas.</b>
+      Terminal: <span class="tus">⌘</span> + <span class="tus">Boşluk</span> → "Terminal" yaz → Enter
+      <div class="kod">bash ~/Downloads/nas-hafif-kurulum/Kur.command</div>
+      <div class="ipucu">Ya da klasördeki <i>Kur.command</i> dosyasına sağ tıkla → Aç. "Doğrulanamadı" uyarısı çıkarsa yukarıdaki satırı kullan.</div></div></div>
+    <div class="adim"><div class="no">4</div><div><b>Seagate kullanıcı adını yaz, Enter. Sonra parolanı yaz, Enter.</b>Parola yazarken ekranda hiçbir şey görünmez, bu normal. Parola bilgisayarından dışarı gitmez.</div></div>
+    <div class="adim"><div class="no">5</div><div><b>"Kuruluma başlansın mı?" sorusuna <span class="tus">e</span> yaz, Enter.</b>Parolanı bir kez daha sorar. Sonra NAS yeniden başlar; tarayıcı 2–5 dakika içinde kendiliğinden açılır.</div></div>
+  </div>
+
+  <div class="terminal">
+    <div class="bar">Örnek ekran · Terminal (kısaltılmış)</div>
+<pre style="font-size:8.3pt;line-height:1.35;padding:7pt 11pt"><span class="s">== nas-hafif kurulumu ==</span>
+1/4 NAS aranıyor…  bulundu: 169.254.18.40
+2/4 Seagate kullanıcı adın: <span class="v">ayse</span>
+ayse@169.254.18.40's password: <span class="s">(parolanı yaz, Enter)</span>
+3/4 Dosyalar gönderiliyor (25 MB)…
+4/4   tamam: model tek diskli Personal Cloud
+Kontroller tamam. Kuruluma başlansın mı? (e/h) <span class="v">e</span>
+  tamam: sonraki açılış nas-hafif (tek seferlik)
+<span class="y">✅ Kuruldu: http://nas-hafif.local</span></pre>
+  </div>
+
+  <div class="kutu sayfa2">
+    <h2><span class="etiket">3</span> İlk ayar · 2 dakika</h2>
+    <div class="adim"><div class="no">6</div><div><b>Açılan sayfada parola olarak kurulum ekranının sonunda yazan parolayı yaz, Giriş'e bas.</b>
+      Sayfa açılmazsa tarayıcıya <span style="font-weight:700">nas-hafif.local</span> yaz.
+      <img class="ek" src="giris-kart.png" style="width:200pt"></div></div>
+    <div class="adim"><div class="no">7</div><div><b>Soldan Sistem'e gir, yeni parolanı iki kez yaz, "Parolayı değiştir"e bas.</b>
+      Finder bağlantısı da bu parolayla olur. Kullanıcı adı, Seagate kullanıcı adınla aynıdır.
+      <img class="ek" src="sistem-parola.png" style="width:85%"></div></div>
+    <div class="adim"><div class="no">8</div><div><b>Aynı sayfada "nas-hafif kalıcı olsun" anahtarını aç.</b>
+      Açmazsan NAS bir sonraki açılışta Seagate'e döner. Bu bir güvenlik ağıdır: önce birkaç gün dene, sonra aç.
+      <img class="ek" src="sistem-acilis.png"></div></div>
+  </div>
+
+  <div class="ikili">
+    <div class="bilgi"><b>Dosyalarına ulaşmak</b>
+      <ul><li>Tarayıcı: nas-hafif.local → Dosyalar</li>
+      <li>Finder: Git → Sunucuya Bağlan → <b>smb://nas-hafif.local</b></li>
+      <li>Seagate'teki klasörlerin aynı adla görünür.</li></ul></div>
+    <div class="bilgi"><b>Bir şey ters giderse</b>
+      <ul><li>NAS bulunamazsa: NAS'ı modeme tak, Mac aynı Wi-Fi'de olsun, 3. adımı yeniden çalıştır.</li>
+      <li>"DURDU" yazdıysa cihazda hiçbir şey değişmedi. Ekranın fotoğrafını gönder.</li>
+      <li>nas-hafif açılmazsa NAS'ı güç düğmesiyle kapatıp aç: Seagate geri gelir.</li>
+      <li>Seagate'e dönmek için: Sistem → kalıcı anahtarını kapat → Yeniden başlat.</li></ul></div>
+  </div>
+
+</body></html>

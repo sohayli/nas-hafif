@@ -1,0 +1,81 @@
+#!/bin/busybox sh
+# nas-hafif v1: tamamen RAM'de. Diske yalnız kullanıcı verisi yazılır; kayıtlar ve durum dosyaları RAM'de.
+/bin/busybox --install -s
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin   # çekirdek init'e PATH vermez; Go paneli smbpasswd/hdparm'ı bulamıyordu
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /run /tmp /mnt/nv /data && mount -t devpts devpts /dev/pts && mount -t tmpfs tmpfs /run
+exec >/dev/console 2>&1
+echo "nas-hafif v1 açılıyor"
+syslogd -C256 && klogd          # kayıtlar 256 KB RAM halkasında (logread ile okunur)
+for i in $(seq 30); do [ -b /dev/sda8 ] && [ -d /sys/class/net/eth0 ] && break; sleep 0.5; done
+
+# Veri: Seagate birimi = sda8 + 1 MiB (md 1.0 + LVM doğrusal; SISTEM.md). mdadm/lvm2 gerekmez.
+VERI=0
+if losetup -o 1048576 /dev/loop0 /dev/sda8 && mount -t ext4 -o noatime,commit=60 /dev/loop0 /data; then VERI=1; fi
+
+# Açılış bayrağı: /data/.nas-hafif/kalici varsa B yuvası kalıcı; yoksa (ya da veri bağlanamadıysa) sonraki açılış Seagate.
+if mount -t ext2 /dev/sda3 /mnt/nv; then
+  if [ $VERI = 1 ] && [ -f /data/.nas-hafif/kalici ]; then cp /usr/share/nas-hafif/ubootenv-b0s1.bin /mnt/nv/ubootenv; B=kalıcı
+  else cp /usr/share/nas-hafif/ubootenv-b0s0.bin /mnt/nv/ubootenv; B="tek seferlik"; fi
+  sync; umount /mnt/nv; echo "bayrak: $B"
+fi
+
+hostname nas-hafif; echo "127.0.1.1 nas-hafif" >> /etc/hosts   # Samba kendi adını çözemezse negprot INVALID_PARAMETER ile düşer
+ip link set lo up; ip link set eth0 up
+# Modemde: adres modemden (DHCP). Doğrudan Mac kablosunda DHCP yok → 10 sn sonra sabit 192.168.2.100.
+udhcpc -i eth0 -b -t 4 -T 2 -A 20 -S -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+for i in $(seq 10); do ip -4 addr show eth0 | grep -q inet && break; sleep 1; done
+if ! ip -4 addr show eth0 | grep -q inet; then
+  ip addr add 192.168.2.100/24 dev eth0
+  zcip eth0 /usr/share/nas-hafif/zcip.script >/dev/null 2>&1   # + 169.254.x.x: Mac'e doğrudan kabloda nas-hafif.local ayarsız çalışır
+fi
+ntpd -p pool.ntp.org -S 'hwclock -w -u'   # modemde saat internetten; doğrudan kabloda sessizce bekler
+hdparm -S 60 /dev/sda >/dev/null 2>&1          # 5 dk boşta disk durur
+mkdir -p /etc/dropbear && dropbear -R
+/usr/sbin/isi-bekci &
+
+if [ $VERI = 1 ]; then
+  # Kullanıcı adı: arkadaş kurulumu Seagate kullanıcı adını yazar; yoksa hayli. SSH anahtarı imajda değil, veride.
+  K=$(cat /data/.nas-hafif/kullanici 2>/dev/null); case "$K" in ''|*[!a-z0-9_-]*) K=hayli ;; esac
+  adduser -D -H -u 1000 -s /bin/false $K 2>/dev/null
+  sed -i "s/= hayli\$/= $K/" /etc/samba/smb.conf
+  [ -f /data/.nas-hafif/authorized_keys ] && install -m 600 /data/.nas-hafif/authorized_keys /root/.ssh/authorized_keys
+  mkdir -p /data/.nas-hafif/samba /data/Depo /run/samba
+  chown $K /data/Depo
+  nas-ayar uygula                                   # Time Machine paylaşımı, disk uykusu, /run/ayar
+  # 19.11.2026: Samba mesaj soketleri private dir/msg.sock'ta; her SMB bağlantısında klasör değişip /data günlüğünü
+  # yazdırıyor ve uyuyan diski uyandırıyordu (izleme: jbd2 16:34, TV yoklaması). Klasör RAM'de.
+  M=/data/.nas-hafif/samba/msg.sock; mkdir -p $M; grep -q " $M " /proc/mounts || mount -t tmpfs -o size=1m,mode=0700 tmpfs $M
+  smbd -D -s /etc/samba/smb.conf
+  # 05.12.2026 Google Drive günlük yedeği (fikir #533): crontab veride, kök RAM'de olduğu için her açılışta eklenir.
+  [ -f /data/.nas-hafif/drive-yedek/crontab ] && cat /data/.nas-hafif/drive-yedek/crontab >> /etc/crontabs/root
+  # VPS yedeği. NAS UTC 00.30, İstanbul 03.30.
+  if [ -f /data/.nas-hafif/vps-yedek/crontab ] && [ ! -f /data/.nas-hafif/vps-yedek/dur ]; then
+    grep -Fq /vps-cek.sh /etc/crontabs/root 2>/dev/null || cat /data/.nas-hafif/vps-yedek/crontab >> /etc/crontabs/root
+  fi
+  crond
+  # Panel bekçisi: çökerse yeniden başlatır. Yama (/data/.nas-hafif/yama/nas-panel) varsa onu çalıştırır; yama 10 sn içinde
+  # düşerse ".bozuk" işaretlenir ve gömülü sağlam panele dönülür. Yama = derleme/yeniden açılış gerektirmeyen güncelleme.
+  ( Y=/data/.nas-hafif/yama/nas-panel
+    while true; do
+      P=/usr/sbin/nas-panel; [ -x $Y ] && [ ! -f $Y.bozuk ] && P=$Y
+      t=$(cut -d. -f1 /proc/uptime); $P 2>&1 | logger -t nas-panel
+      [ $P = $Y ] && [ $(( $(cut -d. -f1 /proc/uptime) - t )) -lt 10 ] && touch $Y.bozuk && logger -t nas-panel "yama bozuk, gömülü panele dönüldü"
+      sleep 2
+    done ) & BEKCI=$!
+  echo "nas-hafif v1 hazır: http://nas-hafif.local · smb://nas-hafif.local/Depo · $(ip -4 addr show eth0 | awk '/inet/{print $2}')"
+else
+  echo "UYARI: veri birimi bağlanamadı; yalnız SSH açık"
+fi
+# PID 1 kabuk: busybox reboot/poweroff sinyal yollar (TERM/USR2). Veriyi temiz ayırıp kapan.
+kapat() { echo "nas-hafif kapanıyor ($1)"; killall smbd isi-bekci udhcpc 2>/dev/null; kill $BEKCI 2>/dev/null; killall nas-panel 2>/dev/null; sleep 2; sync
+  umount /data/.nas-hafif/samba/msg.sock 2>/dev/null; umount /data 2>/dev/null; losetup -d /dev/loop0 2>/dev/null; sync; [ $1 = uyu ] && uyu; $1 -f; }
+# Zamanlanmış kapanma (panel /run/uyan + USR1): güç KESİLMEZ (kesilince saat alarmı kartı açamıyor, 15.11 denendi;
+# Seagate de soft_poweroff ile bekliyordu). Disk durur, ağ kapanır; uyanma saatinde ya da güç düğmesinde yeniden başlar.
+uyu() { hdparm -y /dev/sda >/dev/null 2>&1; ip link set eth0 down
+  U=$(cat /run/uyan 2>/dev/null); N=$(( ${U:-0} - $(date +%s) )); [ $N -gt 60 ] || N=60
+  echo "nas-hafif uyuyor: $N sn"; sleep $N & S=$!
+  ( dd if=/dev/input/event0 of=/dev/null bs=16 count=1 2>/dev/null; kill $S ) &   # güç düğmesi = hemen uyan
+  wait $S; reboot -f; }
+trap 'kapat reboot' TERM; trap 'kapat poweroff' USR2; trap 'kapat uyu' USR1
+while true; do sleep 3600 & wait $!; done   # wait: sinyal hemen işlensin

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Bozuk disk bölgesini ext4 kötü blok listesine ekler (05.12.2026): yeni veri oraya hiç yazılmaz.
+# /data ayrılır (Samba + panel ~5 dk kapalı), boş bloklar e2fsck -l ile eklenir, servisler geri açılır.
+# Kullanım: bolge-cit <bozuk sda 4K blok listesi> [pay=256]   (log /tmp/cit.log)
+# Her bozuk bloğun ±pay çevresi (256 = ±1 MB) çitlenir. Tüm bölge OLMAZ: ext4 kötü blok inode'u en çok ~1,05 M blok alır.
+exec > /tmp/cit.log 2>&1
+set -x
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+A=/tmp/arac; rm -rf $A; cp -a /data/.nas-hafif/arac $A; cp "$1" /tmp/cit-girdi; set -- /tmp/cit-girdi ${2:-}; export LD_LIBRARY_PATH=$A/lib   # araçlar RAM'de
+OFS=$(( ($(cat /sys/block/sda/sda8/start) + 2048) / 8 ))
+L=$1; PAY=${2:-256}
+geri_ac() {
+  grep -q " /data " /proc/mounts || mount -o noatime,commit=60 /dev/loop0 /data
+  M=/data/.nas-hafif/samba/msg.sock; grep -q " $M " /proc/mounts || mount -t tmpfs -o size=1m,mode=0700 tmpfs $M
+  pgrep smbd >/dev/null || smbd -D -s /etc/samba/smb.conf
+  pgrep -f "panel-dongu" >/dev/null || setsid sh /tmp/panel-dongu </dev/null >/dev/null 2>&1 &
+  echo "GERI_ACILDI"
+}
+# init'teki panel bekçisinin aynısı
+cat > /tmp/panel-dongu <<'EOF'
+Y=/data/.nas-hafif/yama/nas-panel
+while true; do
+  P=/usr/sbin/nas-panel; [ -x $Y ] && [ ! -f $Y.bozuk ] && P=$Y
+  t=$(cut -d. -f1 /proc/uptime); $P 2>&1 | logger -t nas-panel
+  [ $P = $Y ] && [ $(( $(cut -d. -f1 /proc/uptime) - t )) -lt 10 ] && touch $Y.bozuk && logger -t nas-panel "yama bozuk, gömülü panele dönüldü"
+  sleep 2
+done
+EOF
+# servisleri durdur: init panel döngüsü (PPID 1, /init alt kabuğu), panel, Samba
+for p in $(ps -o pid,ppid,args | awk '$2==1 && /busybox sh \/init/ {print $1}'); do kill $p; done
+pkill -f panel-dongu; killall nas-panel smbd; sleep 3
+umount /data/.nas-hafif/samba/msg.sock
+sync
+if ! umount /data; then ps; geri_ac; echo "HATA: /data ayrılamadı"; exit 1; fi
+awk -v o=$OFS -v p=$PAY '{print "testb " $1-o-p " " 2*p+1}' "$L" > /tmp/cit.cmd
+$A/bin/debugfs -f /tmp/cit.cmd /dev/loop0 2>&1 | awk '/not in use/ {print $2}' | sort -un > /tmp/cit.txt
+echo "çitlenecek boş blok: $(wc -l < /tmp/cit.txt)"
+[ $(wc -l < /tmp/cit.txt) -lt 1000000 ] || { geri_ac; echo "HATA: liste çok büyük"; exit 1; }
+$A/bin/e2fsck -f -y -l /tmp/cit.txt /dev/loop0; echo "e2fsck rc=$?"
+$A/bin/debugfs -c -R "stat <1>" /dev/loop0 2>/dev/null | grep -E "^Inode|Blockcount"
+geri_ac
+echo BITTI

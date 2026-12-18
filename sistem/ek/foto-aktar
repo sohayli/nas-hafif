@@ -1,0 +1,77 @@
+#!/bin/sh
+# foto-aktar: USB'ye takılı telefondaki/fotoğraf makinesindeki fotoğrafları NAS'a aktarır (PTP/MTP, gphoto2).
+# 15.11 kullanıcı kararı: arka plan bekçisi YOK; elle tetiklenir (panel Fotoğraflar düğmesi ya da `foto-aktar`).
+# Yerleşim: $HEDEF/YYYY/YYYY-AA/<ad> (tarih = telefondaki dosya zamanı; Live Photo HEIC+MOV aynı ad → yan yana).
+# Aynı ad zaten varsa üzerine yazılmaz (atlanır). Ağır sağlama yok (ısı ilkesi): doğrulama = tam bayt boyutu.
+# --sil: telefondan YALNIZ NAS'taki kopyası bayt bayt aynı boyutta olan dosyalar silinir; önce sync.
+# Durum $D/durum (RAM, panel okur): asama=... toplam= aktarilan= atlanan= dogru= cakisma= silinen= mesaj=
+set -u
+HEDEF=${FOTO_HEDEF:-/data/Depo/Fotograflar}
+D=${FOTO_DURUM:-/run/foto}
+SIL=0; [ "${1:-}" = --sil ] && SIL=1
+K=$(cat /data/.nas-hafif/kullanici 2>/dev/null); case "$K" in ''|*[!a-z0-9_-]*) K=hayli ;; esac   # init ile aynı kural
+
+mkdir -p "$D"
+mkdir "$D/kilit" 2>/dev/null || { echo "foto-aktar zaten çalışıyor" >&2; exit 3; }
+trap 'rm -rf "$D/kilit"' EXIT
+: > "$D/log"
+TOPLAM=0 AKT=0 ATL=0 DOGRU=0 CAK=0 SILINEN=0
+durum() { printf 'asama=%s\nsil=%s\ntoplam=%s\naktarilan=%s\natlanan=%s\ndogru=%s\ncakisma=%s\nsilinen=%s\nmesaj=%s\nzaman=%s\n' \
+  "$1" "$SIL" "$TOPLAM" "$AKT" "$ATL" "$DOGRU" "$CAK" "$SILINEN" "${2:-}" "$(date +%s)" > "$D/durum.yeni" && mv "$D/durum.yeni" "$D/durum"; }
+bit() { durum "$1" "$2"; echo "$2" >> "$D/log"; [ "$1" = hata ] && exit 1; exit 0; }
+
+durum bagla "Telefon aranıyor"
+# Aygıt satırı = başlıktaki 2 satırdan sonrası. Yoksa telefon takılı değil ya da kilitli/"Güven" denmedi.
+[ "$(gphoto2 --auto-detect 2>>"$D/log" | tail -n +3 | grep -c .)" -gt 0 ] ||
+  bit hata "Telefon bulunamadı: USB'ye tak, kilidini aç, 'Bu bilgisayara güven' sorusuna Güven de"
+
+durum liste "Dosyalar listeleniyor"
+# --parsable: FILENAME='/klasör/ad' PERMS=rd FILESIZE=  123 FILETYPE=image/jpeg FILEMTIME=1741082400
+gphoto2 --list-files --parsable 2>>"$D/log" | sed -n "s/^FILENAME='\(.*\)' PERMS=.* FILESIZE= *\([0-9]*\) .*FILEMTIME=\([0-9]*\).*/\1|\2|\3/p" > "$D/liste"
+TOPLAM=$(grep -c . "$D/liste")
+[ "$TOPLAM" -gt 0 ] || bit hata "Telefonda dosya görünmüyor (iPhone: kilidi açık tut)"
+[ -d "$(dirname "$HEDEF")" ] || bit hata "Veri diski bağlı değil"
+
+# Hedef yol, gphoto2'nin --filename "%Y/%Y-%m" hesabıyla aynı: dosya zamanı, NAS'ın yerel saati.
+hedef() { echo "$HEDEF/$(date -d "@$3" +%Y/%Y-%m)/${1##*/}"; }
+
+durum aktar "Aktarılıyor"
+mkdir -p "$HEDEF"
+n=0
+gphoto2 --get-all-files --skip-existing --filename "$HEDEF/%Y/%Y-%m/%f.%C" 2>>"$D/log" | while IFS= read -r l; do
+  echo "$l" >> "$D/log"; n=$((n + 1))
+  case "$l" in "Saving file as"*|"Skip existing"*) [ $((n % 10)) = 0 ] && durum aktar "$n / $TOPLAM" ;; esac
+done
+sync
+
+durum dogrula "Doğrulanıyor"
+AKT=$(grep -c "^Saving file as" "$D/log"); ATL=$(grep -c "^Skip existing" "$D/log")
+# Telefonda aynı ay + aynı ad iki ayrı dosya (ör. 100APPLE/101APPLE) → aynı hedef: hiçbiri silinmez.
+while IFS='|' read -r yol bayt zaman; do hedef "$yol" "$bayt" "$zaman"; done < "$D/liste" | sort | uniq -d > "$D/cift"
+: > "$D/silinecek"
+while IFS='|' read -r yol bayt zaman; do
+  h=$(hedef "$yol" "$bayt" "$zaman")
+  [ -f "$h" ] || continue
+  if [ "$(stat -c %s "$h")" = "$bayt" ] && ! grep -qxF "$h" "$D/cift"; then
+    DOGRU=$((DOGRU + 1)); echo "$yol" >> "$D/silinecek"
+  else CAK=$((CAK + 1)); echo "ÇAKIŞMA (aynı ad, farklı dosya; telefondan silinmez): $yol → $h" >> "$D/log"; fi
+done < "$D/liste"
+find "$HEDEF" ! -user "$K" -exec chown "$K" {} + 2>/dev/null   # yalnız yenilere dokun (her inode'a yazıp diski yormasın)
+EKSIK=$((TOPLAM - DOGRU - CAK))
+
+if [ "$SIL" = 1 ] && [ "$DOGRU" -gt 0 ]; then
+  durum sil "Telefondan siliniyor"
+  # 100'lük gruplar (-d tekrarı tek oturumda; iPhone'da oturum açmak yavaş). Ad ile silme: sıra kayması riski yok.
+  split -l 100 "$D/silinecek" "$D/grup."
+  for g in "$D"/grup.*; do
+    set --; while IFS= read -r yol; do set -- "$@" -d "$yol"; done < "$g"
+    gphoto2 "$@" >>"$D/log" 2>&1 && SILINEN=$((SILINEN + $(grep -c . "$g")))
+    rm -f "$g"; durum sil "$SILINEN / $DOGRU"
+  done
+fi
+
+M="$AKT yeni, $ATL zaten vardı"
+[ "$SIL" = 1 ] && M="$M, $SILINEN telefondan silindi"
+[ "$CAK" -gt 0 ] && M="$M, $CAK ad çakışması (silinmedi)"
+[ "$EKSIK" -gt 0 ] && M="$M, $EKSIK aktarılamadı"
+bit bitti "$M"

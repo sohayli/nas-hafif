@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nas-hafif</title>
+<style>
+  :root { --bg:#f4f3ef; --kart:#fff; --yazi:#1d1d1b; --soluk:#6b6a64; --cizgi:#e2e0d8; --vurgu:#2f6f4f; --uyari:#a4441c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161614; --kart:#201f1c; --yazi:#ecebe6; --soluk:#9a988f; --cizgi:#33312c; --vurgu:#6fbf93; --uyari:#e0835a; } }
+  * { box-sizing:border-box; margin:0 }
+  body { font:15px/1.5 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--yazi); display:flex; min-height:100vh }
+  nav { width:200px; padding:24px 12px; border-right:1px solid var(--cizgi); flex-shrink:0 }
+  nav b { display:block; font-size:17px; padding:0 10px 18px }
+  nav b small { display:block; font-weight:400; font-size:12px; color:var(--soluk) }
+  nav a { display:block; padding:8px 10px; border-radius:6px; color:var(--yazi); text-decoration:none; cursor:pointer }
+  nav a.secili { background:var(--kart); font-weight:600; box-shadow:0 0 0 1px var(--cizgi) }
+  main { flex:1; padding:28px 32px; max-width:760px }
+  h1 { font-size:22px; margin-bottom:18px }
+  section { display:none } section.secili { display:block }
+  .kart { background:var(--kart); border:1px solid var(--cizgi); border-radius:10px; padding:18px 20px; margin-bottom:14px }
+  .kart h2 { font-size:15px; margin-bottom:10px }
+  .izgara { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px }
+  .deger { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums }
+  .etiket { font-size:12px; color:var(--soluk); text-transform:uppercase; letter-spacing:.04em }
+  .soluk { color:var(--soluk); font-size:13px }
+  .uyari { color:var(--uyari) }
+  .cubuk { height:8px; background:var(--cizgi); border-radius:4px; overflow:hidden; margin:8px 0 4px }
+  .cubuk i { display:block; height:100%; background:var(--vurgu) }
+  label { display:flex; align-items:center; gap:10px; margin:10px 0 }
+  input[type=number], input[type=password], select { font:inherit; padding:6px 8px; border:1px solid var(--cizgi); border-radius:6px; background:var(--bg); color:var(--yazi) }
+  input[type=number] { width:90px }
+  button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--vurgu); background:var(--vurgu); color:#fff; cursor:pointer }
+  button.ikincil { background:transparent; color:var(--yazi); border-color:var(--cizgi) }
+  button.tehlike { background:transparent; color:var(--uyari); border-color:var(--uyari) }
+  code { font:13px ui-monospace,Menlo,monospace; background:var(--bg); padding:2px 6px; border-radius:4px; user-select:all }
+  ol { padding-left:20px } ol li { margin:4px 0 }
+  #bildirim { position:fixed; bottom:20px; right:20px; background:var(--yazi); color:var(--bg); padding:10px 16px; border-radius:8px; opacity:0; transition:opacity .2s }
+  .varsayilan { display:none; border-color:var(--uyari); color:var(--uyari) }
+  @media (max-width:640px) { body { flex-direction:column } nav { width:auto; border:0; display:flex; flex-wrap:wrap; padding:12px } nav b { width:100%; padding-bottom:8px } main { padding:16px } }
+</style>
+</head>
+<body>
+<nav>
+  <b>nas-hafif<small id="surum"></small></b>
+  <a data-s="durum" class="secili">Durum</a>
+  <a data-s="paylasim">Paylaşımlar</a>
+  <a data-s="tm">Time Machine</a>
+  <a data-s="disk">Disk ve ısı</a>
+  <a data-s="sistem">Sistem</a>
+</nav>
+<main>
+  <section id="durum" class="secili">
+    <h1>Durum</h1>
+    <div class="kart varsayilan"><b>Varsayılan parola kullanılıyor.</b> Başkası da bilebilir: <a href="#" onclick="document.querySelector('[data-s=sistem]').click()">Sistem → Parola</a>'dan değiştir.</div>
+    <div class="kart izgara">
+      <div><div class="etiket">Disk</div><div class="deger" id="d-disk">–</div><div class="soluk" id="d-disk2"></div></div>
+      <div><div class="etiket">İşlemci</div><div class="deger" id="d-isl">–</div></div>
+      <div><div class="etiket">Ağ hızı</div><div class="deger" id="d-hiz">–</div><div class="soluk">ısı koruması</div></div>
+      <div><div class="etiket">Bellek</div><div class="deger" id="d-ram">–</div><div class="soluk">/ 512 MB</div></div>
+    </div>
+    <div class="kart">
+      <h2>Depolama</h2>
+      <div class="cubuk"><i id="d-cubuk" style="width:0"></i></div>
+      <div class="soluk" id="d-alan"></div>
+    </div>
+    <div class="kart soluk" id="d-acik"></div>
+  </section>
+
+  <section id="paylasim">
+    <h1>Paylaşımlar</h1>
+    <div class="kart">
+      <h2>Depo</h2>
+      <p class="soluk">Genel dosya alanı. Mac'te Finder → Git → Sunucuya Bağlan (⌘K):</p>
+      <p style="margin:8px 0"><code class="adres">smb://HOST/Depo</code></p>
+      <p class="soluk">Kullanıcı: <code>hayli</code> · parola: arayüz parolası</p>
+    </div>
+    <div class="kart">
+      <h2>Time Machine</h2>
+      <p class="soluk" id="p-tm"></p>
+    </div>
+  </section>
+
+  <section id="tm">
+    <h1>Time Machine</h1>
+    <div class="kart">
+      <h2>Yedekleme paylaşımı</h2>
+      <label><input type="checkbox" id="tm-acik"> Time Machine paylaşımı açık</label>
+      <label>En çok <input type="number" id="tm-kota" min="50" step="50"> GB kullanılsın</label>
+      <button id="tm-kaydet">Kaydet</button>
+      <p class="soluk" style="margin-top:10px">Kapalıyken paylaşım görünmez; yedek klasörü silinmez.</p>
+    </div>
+    <div class="kart">
+      <h2>Mac'te kurulum (bir kez)</h2>
+      <ol>
+        <li>Finder → Git → Sunucuya Bağlan (⌘K) → <code class="adres">smb://HOST/TimeMachine</code> → kullanıcı <code>hayli</code></li>
+        <li>Sistem Ayarları → Genel → Time Machine → Yedekleme Diski Ekle → <b>TimeMachine</b></li>
+      </ol>
+      <p class="soluk" style="margin-top:8px">Liste boşsa Terminal'de: <code id="tm-komut">sudo tmutil setdestination -p smb://hayli@HOST/TimeMachine</code></p>
+    </div>
+  </section>
+
+  <section id="disk">
+    <h1>Disk ve ısı</h1>
+    <div class="kart">
+      <h2>Disk uykusu</h2>
+      <p class="soluk">Boşta kalınca disk durur; ses ve ısı biter. İlk erişimde ~8 sn içinde uyanır.</p>
+      <label>Boşta <select id="uyku">
+        <option value="5">5 dk</option><option value="10">10 dk</option><option value="20">20 dk</option>
+        <option value="30">30 dk</option><option value="60">60 dk</option><option value="0">hiç uyumasın</option>
+      </select> sonra uyu <button id="uyku-kaydet">Kaydet</button></label>
+    </div>
+    <div class="kart">
+      <h2>Isı koruması</h2>
+      <p class="soluk">Cihaz ısınınca kapanmaz, ağ hızını düşürür. 30 sn'de bir ölçülür.</p>
+      <table class="soluk" style="margin-top:8px;border-spacing:14px 2px">
+        <tr><td>İşlemci 80 °C · disk 50 °C</td><td>→ 30 MB/sn</td></tr>
+        <tr><td>İşlemci 85 °C · disk 55 °C</td><td>→ 10 MB/sn</td></tr>
+        <tr><td>İşlemci 90 °C · disk 58 °C</td><td>→ 2 MB/sn</td></tr>
+      </table>
+      <p style="margin-top:8px" id="k-isi"></p>
+    </div>
+  </section>
+
+  <section id="sistem">
+    <h1>Sistem</h1>
+    <div class="kart varsayilan"><b>Varsayılan parola kullanılıyor.</b> Başkası da bilebilir: <a href="#" onclick="document.querySelector('[data-s=sistem]').click()">Sistem → Parola</a>'dan değiştir.</div>
+    <div class="kart">
+      <h2>Açılış</h2>
+      <label><input type="checkbox" id="kalici"> nas-hafif kalıcı olsun</label>
+      <p class="soluk" id="kalici-not"></p>
+    </div>
+    <div class="kart">
+      <h2>Parola</h2>
+      <p class="soluk">Arayüz, Depo ve Time Machine girişi için tek parola.</p>
+      <label>Yeni <input type="password" id="p1" autocomplete="new-password"></label>
+      <label>Tekrar <input type="password" id="p2" autocomplete="new-password"></label>
+      <button id="parola-kaydet">Parolayı değiştir</button>
+      <p class="soluk" id="parola-not" style="margin-top:8px">Kullanıcı adı her zaman <code>hayli</code>.</p>
+    </div>
+    <div class="kart">
+      <h2>Güç</h2>
+      <button class="ikincil" id="yeniden">Yeniden başlat</button>
+      <button class="tehlike" id="kapat">Kapat</button>
+      <p class="soluk" style="margin-top:8px">Kapatınca yeniden açmak için güç düğmesi ya da fişi çekip takmak gerekir.</p>
+    </div>
+    <div class="kart soluk" id="s-bilgi"></div>
+  </section>
+</main>
+
+<div id="bildirim"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const HOST = location.hostname;
+document.querySelectorAll('.adres').forEach(e => e.textContent = e.textContent.replace('HOST', HOST));
+$('tm-komut').textContent = $('tm-komut').textContent.replace('HOST', HOST);
+
+document.querySelectorAll('nav a').forEach(a => a.onclick = () => {
+  document.querySelectorAll('nav a, section').forEach(e => e.classList.remove('secili'));
+  a.classList.add('secili'); $(a.dataset.s).classList.add('secili');
+});
+
+function bildir(m) { const b = $('bildirim'); b.textContent = m; b.style.opacity = 1; clearTimeout(bildir.t); bildir.t = setTimeout(() => b.style.opacity = 0, 2500); }
+async function gonder(k, veri = {}) {
+  let j = {}, kod = 0;
+  try {
+    const r = await fetch('/cgi-bin/api', { method: 'POST', headers: { 'Content-Type': 'application/x-nas' },
+                                            body: new URLSearchParams({ k, ...veri }).toString() });
+    kod = r.status; j = await r.json();
+  } catch { j = { hata: 'NAS cevap vermedi' }; }
+  bildir(j.ok ? 'Kaydedildi' : 'Olmadı: ' + (j.hata || kod)); return j.ok;
+}
+const tb = kb => (kb / 1073741824).toFixed(2) + ' TB';
+const sure = s => s < 3600 ? Math.round(s / 60) + ' dk' : s < 86400 ? (s / 3600).toFixed(1) + ' sa' : Math.floor(s / 86400) + ' gün';
+let ilk = true;
+
+async function yenile() {
+  let d; try { d = await (await fetch('/cgi-bin/api?k=durum')).json(); } catch { $('d-acik').textContent = 'NAS\'a ulaşılamıyor.'; return; }
+  document.querySelectorAll('.varsayilan').forEach(e => e.style.display = d.varsayilan ? 'block' : 'none');
+  $('surum').textContent = d.surum + ' · ' + d.cekirdek;
+  $('d-disk').textContent = d.disk === 'standby' ? 'Uyuyor' : d.disk === 'active/idle' ? 'Çalışıyor' : d.disk;
+  $('d-disk2').textContent = d.disk === 'standby' ? 'sessiz' : d.disk_isi ? d.disk_isi + ' °C' : '';
+  $('d-isl').textContent = d.islemci + ' °C';
+  $('d-isl').className = 'deger' + (d.islemci >= 80 ? ' uyari' : '');
+  $('d-hiz').textContent = d.hiz === 'tam' ? 'Tam' : d.hiz.replace('mbit', ' Mbit');
+  $('d-ram').textContent = d.ram_mb + ' MB';
+  if (d.veri) {
+    $('d-cubuk').style.width = (100 * d.kullanilan_kb / d.toplam_kb).toFixed(1) + '%';
+    $('d-alan').textContent = tb(d.kullanilan_kb) + ' dolu · ' + tb(d.bos_kb) + ' boş · toplam ' + tb(d.toplam_kb);
+  } else $('d-alan').innerHTML = '<span class="uyari">Veri diski bağlanamadı.</span>';
+  $('d-acik').textContent = 'Açık kalma süresi: ' + sure(d.acik_sn) + (d.kalici ? '' : ' · Bu açılış tek seferlik (fişten çekip takınca Seagate sistemi açılır)');
+  $('p-tm').innerHTML = d.tm ? 'Açık, en çok ' + d.tm_kota + ' GB. Ayarlar: <a href="#" onclick="document.querySelector(\'[data-s=tm]\').click()">Time Machine</a>'
+                             : 'Kapalı. Açmak için soldan <b>Time Machine</b> menüsü.';
+  $('k-isi').textContent = 'Şimdi: işlemci ' + d.islemci + ' °C' + (d.disk_isi ? ', disk ' + d.disk_isi + ' °C' : '') + ' → ' + (d.hiz === 'tam' ? 'tam hız' : d.hiz);
+  $('kalici-not').textContent = d.kalici ? 'Her açılışta nas-hafif başlar. Kapatırsan bir sonraki açılış Seagate sistemi olur.'
+                                         : 'Şu an tek seferlik: fişten çekip takınca Seagate sistemi açılır. Denemeler bittiyse işaretle.';
+  $('s-bilgi').textContent = 'Sürüm ' + d.surum + ' · çekirdek ' + d.cekirdek + ' · açık ' + sure(d.acik_sn);
+  if (ilk) { $('tm-acik').checked = !!d.tm; $('tm-kota').value = d.tm_kota; $('uyku').value = d.uyku_dk; ilk = false; }
+  $('kalici').checked = !!d.kalici;
+}
+
+$('tm-kaydet').onclick = () => gonder('tm', { a: $('tm-acik').checked ? 1 : 0, kota: $('tm-kota').value }).then(yenile);
+$('uyku-kaydet').onclick = () => gonder('uyku', { dk: $('uyku').value });
+$('kalici').onchange = e => gonder('kalici', { a: e.target.checked ? 1 : 0 }).then(yenile);
+function parola(a, b, not) {
+  const p = $(a).value;
+  if (p.length < 6) return bildir('Parola en az 6 karakter olsun');
+  if (!/^[\x21-\x7e]+$/.test(p)) return bildir('Boşluk ve Türkçe harf (ğ ş ı ö ü ç) kullanma: tarayıcı girişi bozuluyor');
+  if (p !== $(b).value) return bildir('Parolalar aynı değil');
+  gonder('parola', { p1: p, p2: $(b).value }).then(ok => {
+    if (!ok) return;
+    $(a).value = $(b).value = '';
+    $(not).innerHTML = '<b>Parola kaydedildi.</b> 5 sn sonra tarayıcı giriş soracak:<br>kullanıcı adı <code>hayli</code>, parola az önce yazdığın.';
+    setTimeout(() => location.reload(), 5000);
+  });
+}
+$('parola-kaydet').onclick = () => parola('p1', 'p2', 'parola-not');
+$('yeniden').onclick = () => confirm('NAS yeniden başlasın mı? ~1 dk erişilemez.') && gonder('yeniden');
+$('kapat').onclick = () => confirm('NAS kapansın mı? Açmak için güç düğmesi gerekir.') && gonder('kapat');
+
+yenile(); setInterval(() => document.hidden || yenile(), 15000);
+</script>
+</body>
+</html>

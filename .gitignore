@@ -1,0 +1,35 @@
+# derleme çıktıları ve bağımlılıklar
+.DS_Store
+__pycache__/
+*.pyc
+panel/web/node_modules/
+panel/web/dist/
+panel/web/tsconfig.tsbuildinfo
+sistem/out/
+sistem/.docker/
+sistem/ek/nas-panel
+panel/nas-panel-armv7
+panel/test/nas-panel-arm64
+arkadas/*.zip
+arkadas/nas-hafif-kurulum*/uImage
+arkadas/nas-hafif-kurulum*/*.dtb
+arkadas/nas-hafif-kurulum-1/
+arkadas/gonder/
+
+# cihaza özel / kişisel veri
+sistem/ek/authorized_keys
+sistem/ek/paylas/ubootenv-*.bin
+sistem/ek/*.bak-*
+sistem/test/*.log
+panel/test/kare/
+arkadas/gorsel/*.png
+arkadas/*.png
+arkadas/*.pdf
+arkadas/nas-hafif-kurulum/*.pdf
+yt_arsiv.py
+
+# Seagate'in kendi web arayüzü kodu (üçüncü taraf, telifli)
+ui/
+
+# varsayılan panel parolası (derlemede -ldflags ile gömülür; repoda yok)
+varsayilan-parola

@@ -1,0 +1,44 @@
+#!/bin/sh
+# nas-hafif ayarları (arayüz, Mac `nas` komutu ve init ortak kullanır).
+# Kalıcı ayar /data/.nas-hafif/ayar; anlık durum /run/ayar (arayüz okurken uyuyan diski uyandırmasın diye RAM'de).
+A=/data/.nas-hafif; AYAR=$A/ayar
+TM=0; TM_KOTA=1500; UYKU_DK=5          # Time Machine varsayılan KAPALI (15.11 kullanıcı: kullanmayacağım, menüsü olsun)
+[ -f $AYAR ] && . $AYAR
+
+sayi() { case "$1" in ''|*[!0-9]*) return 1;; esac; }
+yaz() { printf 'TM=%s\nTM_KOTA=%s\nUYKU_DK=%s\n' "$TM" "$TM_KOTA" "$UYKU_DK" > $AYAR.yeni && mv $AYAR.yeni $AYAR && sync; }
+bayrak() { mkdir -p /mnt/nv && mount -t ext2 /dev/sda3 /mnt/nv && cp /usr/share/nas-hafif/ubootenv-b0s$1.bin /mnt/nv/ubootenv; sync; umount /mnt/nv; }
+
+K=$(cat $A/kullanici 2>/dev/null); case "$K" in ''|*[!a-z0-9_-]*) K=hayli ;; esac   # init ile aynı kural
+
+uygula() {
+  {
+  if [ "$TM" = 1 ]; then
+    mkdir -p /data/TimeMachine && chown $K /data/TimeMachine
+    printf '[TimeMachine]\n  path = /data/TimeMachine\n  valid users = %s\n  read only = no\n  fruit:time machine = yes\n  fruit:time machine max size = %sG\n' "$K" "$TM_KOTA"
+  fi
+  # Seagate'ten kalan paylaşımlar (arkadaş kurulumu "no ad" satırlarını yazar): eski dosyalar Finder'da aynı adla görünür
+  [ -f $A/seagate-paylasimlar ] && while read -r no ad; do
+    case "$no" in ''|*[!0-9]*) continue ;; esac
+    [ -d "/data/shares/$no/data" ] && printf '[%s]\n  path = /data/shares/%s/data\n  valid users = %s\n  read only = no\n' "$ad" "$no" "$K"
+  done < $A/seagate-paylasimlar
+  } > /run/smb-ek.conf
+  pgrep -x smbd >/dev/null && smbcontrol smbd reload-config >/dev/null 2>&1
+  # hdparm -S: 1–240 = ×5 sn, 241+ = (n-240)×30 dk, 0 = kapalı
+  if [ "$UYKU_DK" = 0 ]; then s=0; elif [ "$UYKU_DK" -le 20 ]; then s=$((UYKU_DK * 12)); else s=$((240 + (UYKU_DK + 29) / 30)); fi
+  hdparm -S $s /dev/sda >/dev/null 2>&1
+  K=0; [ -f $A/kalici ] && K=1
+  printf 'TM=%s\nTM_KOTA=%s\nUYKU_DK=%s\nKALICI=%s\n' "$TM" "$TM_KOTA" "$UYKU_DK" "$K" > /run/ayar
+}
+
+case "$1" in
+  uygula) uygula ;;
+  tm)     { [ "$2" = 0 ] || [ "$2" = 1 ]; } && sayi "$3" && [ "$3" -ge 50 ] || exit 2
+          TM=$2; TM_KOTA=$3; yaz; uygula ;;
+  uyku)   sayi "$2" && [ "$2" -le 300 ] || exit 2
+          UYKU_DK=$2; yaz; uygula ;;
+  kalici) case "$2" in 1) touch $A/kalici; bayrak 1 ;; 0) rm -f $A/kalici; bayrak 0 ;; *) exit 2 ;; esac; sync; uygula ;;
+  parola)     exec nas-panel parola ;;             # stdin: iki satır; panel + Samba aynı parola (Go: pbkdf2)
+  varsayilan) exec nas-panel varsayilan ;;
+  *) echo "kullanım: nas-ayar uygula | tm 0|1 <GB> | uyku <dk> | kalici 0|1 | parola (stdin 2 satır) | varsayilan"; exit 2 ;;
+esac

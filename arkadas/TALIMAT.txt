@@ -1,0 +1,40 @@
+SEAGATE PERSONAL CLOUD ISINIYOR VE KAPANIYORSA
+==============================================
+Resimli anlatım: talimat.png
+
+Bu cihazda fan yok. Arka planda çalışan Seagate servisleri diski hiç durdurmuyor,
+cihaz ısınıyor ve kendini kapatabiliyor. Bu betik:
+  - NAS'ı ev ağında kendisi bulur, kullanıcı adını kendisi alır,
+  - ısıtan servisleri kapatır (UPnP/DLNA, Seagate Media, iTunes, AFP, Seagate Access),
+  - diskin boşta 5 dakika sonra durmasını sağlar.
+Senden yalnız NAS şifren istenir. Şifre bilgisayarından dışarı çıkmaz ve kaydedilmez.
+Dosyalarına dokunulmaz. Dosya paylaşımı açık kalır.
+
+MAC
+  1. İndirilenler'deki zip dosyasına çift tıkla.
+  2. Terminal'i aç (Cmd + Boşluk, "Terminal" yaz, Enter) ve şu satırı yapıştırıp Enter'a bas:
+       python3 ~/Downloads/seagate_serinlet/seagate_serinlet.py
+     "Geliştirici araçlarını yükle" çıkarsa Yükle de; bitince satırı tekrar yapıştır.
+  3. NAS şifreni yaz ve Enter'a bas. Yazarken ekranda hiçbir şey görünmez, bu normal.
+
+WINDOWS
+  1. Zip dosyasına sağ tıkla ve "Tümünü ayıkla" de.
+  2. Açılan klasördeki "Windows-calistir" dosyasına çift tıkla.
+     Mavi "Windows bilgisayarınızı korudu" uyarısı çıkarsa "Ek bilgi" > "Yine de çalıştır".
+     Python yüklü değilse betik kendisi kurar, birkaç dakika sürer.
+  3. NAS şifreni yaz ve Enter'a bas.
+
+SONRA
+  - Cihazı dik koy, etrafı açık olsun; modemin üstüne ya da dolaba koyma.
+  - Cihazı kullanmadığında 5 dakika sonra diskin sesi kesilmeli.
+  - Yine kapanıyorsa güç adaptörünü değiştirmeyi dene.
+
+SORUN ÇIKARSA
+  - "Şifre yanlış": 3 denemeden sonra betik durur, cihaz hesabı kilitlenmesin diye.
+  - "Bulunamadı": bilgisayar NAS ile aynı ev ağında olmalı. Panele girerken tarayıcıya
+    yazdığın adresi sorulduğunda yaz.
+  - Sadece bakmak için komutun sonuna boşluk bırakıp --kuru ekle; hiçbir ayar değişmez.
+
+GERİ ALMAK
+  Panel > Ayarlar > Hizmetler: istediğin servisi yeniden başlat.
+  Panel > Ayarlar > Güç: disk uyku süresini değiştir.

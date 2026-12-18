@@ -1,0 +1,7 @@
+#!/bin/sh
+# busybox zcip: DHCP olmayan doğrudan kabloda 169.254.x.x (Mac de kendine bunu verir; nas-hafif.local mDNS ile bulunur)
+case "$1" in
+  config) ip addr add "$ip/16" dev "$interface" ;;
+  deconfig) [ -n "$ip" ] && ip addr del "$ip/16" dev "$interface" 2>/dev/null ;;
+esac
+exit 0

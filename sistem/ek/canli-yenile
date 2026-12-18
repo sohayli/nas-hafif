@@ -1,0 +1,47 @@
+#!/bin/sh
+# canli-yenile: VPS-yedek canli ağacını diskin sağlam bölgesinde yeniden kurar (kart t_fff2e11f, 17.12.2026).
+# Neden: canli/home inode'ları 172,7–178M → blok 691–712M (blok ≈ inode×4); disk bozuk bölgesi loop0 ~700–709M,
+#   aralıklı EIO her turda yeni dizin bloğu düşürüyor. Tek tek karantina bitmiyor.
+# Yol: H'ye chattr +T (Orlov yeni alt dizini rastgele sağlam gruba koyar) → yerel cp -a (okunamayan atlanır,
+#   rclone tamamlar) → eski ağaç .kotu-sektor'e (bozuk blokları tutsun, yeni dosya oraya düşmesin) → tam tur.
+# Kullanım: canli-yenile            yeni dizini ayırır, yerini yazar
+#           canli-yenile --yap      kopya + takas + vps-cek.sh turu
+#           canli-yenile --test     iyi() öz-testi
+set -u
+D=/data/.nas-hafif/vps-yedek
+H=/data/Depo/VPS-yedek
+Q=/data/.kotu-sektor/vps-yedek-$(date +%Y%m%d)
+L=$D/canli-yenile-$(date +%Y%m%d).log
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$L"; }
+# Sağlam: bozuk bölge loop0 blok 650M–760M (inode 162,5M–190M) ve 2. küçük bölge ~6,65M blok (inode 1,5M–1,9M) dışı.
+iyi() { test "$1" -lt 1500000 || { test "$1" -gt 1900000 && { test "$1" -lt 162500000 || test "$1" -gt 190000000; }; }; }
+if test "${1:-}" = --test; then
+  for i in 1000 23855105 13238273 200933377; do iyi $i || { echo "HATA iyi değil: $i"; exit 1; }; done
+  for i in 1700000 172362091 177096932 189999999; do iyi $i && { echo "HATA iyi sayıldı: $i"; exit 1; }; done
+  echo test-tamam; exit 0
+fi
+exec 9>"$D/cek.lock"
+flock -n 9 || { log "kilit dolu (tur sürüyor), çıkılıyor"; exit 75; }
+chattr +T "$H"
+Y=
+for n in 1 2 3 4 5 6 7 8; do
+  y=$H/canli.yeni$n
+  test -d "$y" || mkdir -m 700 "$y" || exit 1
+  i=$(ls -id "$y" | awk '{print $1}')
+  if iyi "$i"; then Y=$y; break; fi
+  log "kötü bölge: $y inode=$i, siliniyor"; rmdir "$y"
+done
+test -n "$Y" || { log "HATA: sağlam grup bulunamadı"; exit 1; }
+log "yeni ağaç: $Y inode=$i blok≈$((i*4))"
+test "${1:-}" = --yap || exit 0
+log "kopya başladı"
+( cd "$H/canli" && cp -a . "$Y/" ) 2> "$D/canli-yenile-cp-hata.txt"
+log "kopya bitti rc=$? hata_satir=$(wc -l < "$D/canli-yenile-cp-hata.txt")"
+mkdir -p "$Q"
+mv "$H/canli" "$Q/canli-eski" || { log "HATA: eski canli taşınamadı, takas yok"; exit 1; }
+mv "$Y" "$H/canli" && chown 0:0 "$H/canli" && chmod 700 "$H/canli" || { log "HATA: yeni ağaç yerine konamadı"; exit 1; }
+chattr +i "$Q/canli-eski" 2>/dev/null
+log "takas tamam: eski → $Q/canli-eski (+i)"
+exec 9>&-
+/bin/sh "$D/vps-cek.sh" >> "$L" 2>&1
+log "tur rc=$?"

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1600px; background: #f4f1ea; color: #1d1d1b; font: 22px/1.45 -apple-system, "Helvetica Neue", Arial, sans-serif; padding: 56px 64px 48px; }
+  h1 { font-size: 46px; letter-spacing: -0.5px; }
+  .alt { color: #5b5a55; margin: 8px 0 36px; font-size: 24px; }
+  .kolonlar { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .kolon { background: #fff; border: 2px solid #1d1d1b; border-radius: 14px; padding: 30px 34px; }
+  .kolon h2 { font-size: 30px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+  .etiket { font-size: 15px; font-weight: 700; letter-spacing: 1px; background: #1d1d1b; color: #f4f1ea; padding: 4px 10px; border-radius: 6px; }
+  .adim { display: grid; grid-template-columns: 52px 1fr; gap: 16px; margin-bottom: 22px; }
+  .no { width: 52px; height: 52px; border-radius: 50%; background: #e4572e; color: #fff; font-weight: 800; font-size: 26px; display: grid; place-items: center; }
+  .adim b { display: block; font-size: 24px; margin-bottom: 4px; }
+  .kod { white-space: nowrap; font: 16px/1.4 "SF Mono", Menlo, Consolas, monospace; background: #1d1d1b; color: #f4f1ea; padding: 10px 14px; border-radius: 8px; margin-top: 8px; word-break: break-all; }
+  .not { color: #5b5a55; font-size: 19px; margin-top: 6px; }
+  .tus { display: inline-block; border: 2px solid #1d1d1b; border-bottom-width: 4px; border-radius: 7px; padding: 0 9px; font-size: 18px; font-weight: 700; background: #fff; }
+  .terminal { margin-top: 40px; border: 2px solid #1d1d1b; border-radius: 14px; overflow: hidden; }
+  .bar { background: #1d1d1b; color: #bdbab2; font-size: 17px; padding: 10px 18px; display: flex; gap: 8px; align-items: center; }
+  .bar i { width: 13px; height: 13px; border-radius: 50%; background: #5b5a55; display: inline-block; }
+  .bar span { margin-left: 12px; }
+  pre { background: #262624; color: #e9e6dd; font: 19px/1.5 "SF Mono", Menlo, Consolas, monospace; padding: 22px 26px; }
+  .vurgu { color: #ffb347; font-weight: 700; }
+  .yesil { color: #8fd18f; font-weight: 700; }
+  .ok { color: #5b5a55; }
+  .alt-bant { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 32px; font-size: 20px; }
+  .alt-bant div { border-top: 3px solid #1d1d1b; padding-top: 12px; }
+  .alt-bant b { display: block; font-size: 22px; }
+</style></head>
+<body>
+  <h1>Seagate Personal Cloud ısınıyor ve kapanıyorsa</h1>
+  <p class="alt">Betik cihazı kendisi bulur, ısıtan servisleri kapatır ve diskin uyumasını sağlar. Senden yalnız NAS şifren istenir.</p>
+
+  <div class="kolonlar">
+    <div class="kolon">
+      <h2><span class="etiket">MAC</span> 3 adım, 2 dakika</h2>
+      <div class="adim"><div class="no">1</div><div><b>İndirilenler'deki zip dosyasına çift tıkla</b>Yanında <i>seagate_serinlet</i> klasörü oluşur.</div></div>
+      <div class="adim"><div class="no">2</div><div><b>Terminal'i aç, bu satırı yapıştır, Enter</b>
+        <span class="tus">⌘</span> + <span class="tus">Boşluk</span> → "Terminal" yaz → Enter
+        <div class="kod">python3 ~/Downloads/seagate_serinlet/seagate_serinlet.py</div>
+        <div class="not">"Geliştirici araçlarını yükle" çıkarsa Yükle de, bitince satırı tekrar yapıştır.</div></div></div>
+      <div class="adim"><div class="no">3</div><div><b>NAS şifreni yaz, Enter</b>Yazarken ekranda hiçbir şey görünmez, bu normal.</div></div>
+    </div>
+
+    <div class="kolon">
+      <h2><span class="etiket">WINDOWS</span> 3 adım, 2 dakika</h2>
+      <div class="adim"><div class="no">1</div><div><b>Zip dosyasına sağ tıkla → "Tümünü ayıkla"</b>Açılan klasörde kal.</div></div>
+      <div class="adim"><div class="no">2</div><div><b>"Windows-calistir" dosyasına çift tıkla</b>
+        <div class="not">Mavi "Windows bilgisayarınızı korudu" uyarısı çıkarsa: <b style="display:inline;font-size:19px">Ek bilgi → Yine de çalıştır</b>.<br>Python yoksa kendisi kurar (birkaç dakika).</div></div></div>
+      <div class="adim"><div class="no">3</div><div><b>NAS şifreni yaz, Enter</b>Yazarken ekranda hiçbir şey görünmez, bu normal.</div></div>
+    </div>
+  </div>
+
+  <div class="terminal">
+    <div class="bar"><i></i><i></i><i></i><span>Ekranda göreceğin (örnek)</span></div>
+<pre>NAS aranıyor...
+  Bulundu: 192.168.1.45, kullanıcı: <span class="ok">senin-adın</span>
+
+NAS şifresi (yazarken görünmez, sonra Enter): <span class="vurgu">← şifreni yaz, Enter</span>
+
+Sağlık: healthy
+Sıcaklık: Disk 52°C, İşlemci 74°C
+Disk uyku: KAPALI (disk hiç durmuyor)
+
+Arka plan servisleri:
+  UPnP/DLNA (TV'ye medya yayını): <span class="yesil">KAPATILDI</span>
+  Seagate Media (telefon uygulaması): <span class="yesil">KAPATILDI</span>
+  Seagate Access (uzaktan erişim): <span class="yesil">KAPATILDI</span>
+
+Disk uyku: 5 dk <span class="yesil">AÇILDI</span>
+
+Bitti.</pre>
+  </div>
+
+  <div class="alt-bant">
+    <div><b>Sonra</b>Cihazı dik koy, etrafı açık olsun. Modemin üstüne ya da dolaba koyma.</div>
+    <div><b>Kontrol</b>Cihazı kullanmadığında 5 dakika sonra diskin sesi kesilmeli.</div>
+    <div><b>Geri almak</b>Panel → Ayarlar → Hizmetler / Güç. Dosyalarına dokunulmadı.</div>
+  </div>
+</body></html>

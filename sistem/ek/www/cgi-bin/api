@@ -1,0 +1,32 @@
+#!/bin/sh
+# nas-hafif arayüz API'si (busybox httpd CGI). GET ?k=durum · POST k=<komut>&... (Content-Type: application/x-nas)
+# Değişiklik yalnız özel içerik türüyle: başka siteden gelen form isteği (CSRF) önce izin ister, httpd vermez.
+printf 'Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n'
+if [ "$REQUEST_METHOD" = POST ]; then
+  [ "$CONTENT_TYPE" = application/x-nas ] || { echo '{"ok":false,"hata":"istek türü"}'; exit; }
+  G=$(head -c "${CONTENT_LENGTH:-0}")
+else G=$QUERY_STRING; fi
+p() { echo "$G" | tr '&' '\n' | sed -n "s/^$1=//p" | head -1; }
+sonuc() { [ "$1" = 0 ] && echo '{"ok":true}' || echo '{"ok":false,"hata":"geçersiz değer"}'; }
+
+case "$REQUEST_METHOD:$(p k)" in
+  GET:durum)
+    TM=0 TM_KOTA=0 UYKU_DK=0 KALICI=0 PAROLA=0 VARSAYILAN=0; [ -f /run/ayar ] && . /run/ayar
+    isi=$(cat /run/isi 2>/dev/null)
+    dsk=$(echo "$isi" | sed -n 's/.*disk=\([0-9]*\)C.*/\1/p')
+    hiz=$(echo "$isi" | sed -n 's/.*hiz=\([a-z0-9]*\).*/\1/p')
+    dd=$(hdparm -C /dev/sda 2>/dev/null | awk '/state/{print $NF}')      # diski uyandırmaz
+    V=0; grep -q " /data " /proc/mounts && V=1
+    set -- 0 0 0 0; [ $V = 1 ] && set -- $(df -k /data | tail -1)
+    printf '{"surum":"%s","cekirdek":"%s","acik_sn":%s,"ram_mb":%s,"islemci":%s,"disk_isi":%s,"hiz":"%s","disk":"%s","veri":%s,"toplam_kb":%s,"kullanilan_kb":%s,"bos_kb":%s,"tm":%s,"tm_kota":%s,"uyku_dk":%s,"kalici":%s,"parola":%s,"varsayilan":%s}\n' \
+      "$(cat /etc/nas-hafif-surum 2>/dev/null)" "$(uname -r)" "$(cut -d. -f1 /proc/uptime)" "$(free -m | awk 'NR==2{print $3}')" \
+      "$(( $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0) / 1000 ))" "${dsk:-0}" "${hiz:-tam}" "${dd:-?}" \
+      $V "$2" "$3" "$4" "$TM" "$TM_KOTA" "$UYKU_DK" "$KALICI" "$PAROLA" "$VARSAYILAN" ;;
+  POST:tm)     nas-ayar tm "$(p a)" "$(p kota)"; sonuc $? ;;
+  POST:uyku)   nas-ayar uyku "$(p dk)"; sonuc $? ;;
+  POST:kalici) nas-ayar kalici "$(p a)"; sonuc $? ;;
+  POST:parola) printf '%s\n%s\n' "$(busybox-extras httpd -d "$(p p1)")" "$(busybox-extras httpd -d "$(p p2)")" | nas-ayar parola; sonuc $? ;;
+  POST:yeniden) echo '{"ok":true}'; ( sleep 1; kill -TERM 1 ) >/dev/null 2>&1 & ;;
+  POST:kapat)   echo '{"ok":true}'; ( sleep 1; kill -USR2 1 ) >/dev/null 2>&1 & ;;
+  *) echo '{"ok":false,"hata":"bilinmeyen komut"}' ;;
+esac

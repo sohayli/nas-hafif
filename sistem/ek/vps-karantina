@@ -1,0 +1,48 @@
+#!/bin/sh
+# VPS-yedek canli ağacında bozuk inode tablosu bloğuna bağlı girdileri karantinaya taşır.
+# Kullanım:
+#   vps-karantina <find-hata-dosyası>... [--yap]       "find: X: I/O error" satırları; X okunamıyor → ÜST dizini taşınır
+#                                                      (okunamayan inode'un kendisi rename edilemez, lookup EIO).
+#   vps-karantina --kendisi <yol-listesi> [--yap]      satır başına canli'ye göre yol; girdinin KENDİSİ taşınır
+#                                                      (bozuk bölgeye komşu, şimdilik okunan inode'lar); olmazsa üst dizini.
+# --yap yoksa yalnız listeler. Bkz. hafıza nas-kotu-sektor; kart t_fff2e11f.
+set -u
+YAP= KENDISI=
+for a; do case "$a" in --yap) YAP=1;; --kendisi) KENDISI=1;; esac; done
+C=${VK_C:-/data/Depo/VPS-yedek/canli}  # VK_C/VK_Q yalnız test için
+Q=${VK_Q:-/data/.kotu-sektor/vps-yedek-$(date +%Y%m%d)}
+T=$(mktemp -d /tmp/vpskar.XXXXXX)
+for a; do case "$a" in --*) ;; *)
+  if test -n "$KENDISI"; then cat "$a"; else sed -n 's/^find: \(.*\): I\/O error$/\1/p' "$a"; fi;; esac
+done | sort -u > "$T/eio"
+if test -n "$KENDISI"; then cp "$T/eio" "$T/ust"; else
+  while read -r p; do dirname "$p"; done < "$T/eio" | sort -u > "$T/ust"; fi
+# İç içe olanları ele: listedeki başka bir yolun altındaysa atla.
+awk '{a[NR]=$0} END {for(i=1;i<=NR;i++){k=1; for(j=1;j<=NR;j++) if(j!=i && index(a[i], a[j] "/")==1) k=0; if(k) print a[i]}}' "$T/ust" > "$T/tasi"
+echo "girdi=$(wc -l < "$T/eio") tasinacak=$(wc -l < "$T/tasi")"
+: > "$T/tasindi"
+tasi() {
+  case "$1" in home/*/*|srv/*/*|root/*) ;; *) echo "SIG DEGIL, atla: $1"; return 1;; esac
+  mkdir -p "$Q/$(dirname "$1")" && mv "$C/$1" "$Q/$1" || return 1
+  chattr +i "$Q/$1" 2>/dev/null || echo "kilit yok (inode okunamadı): $1"
+  echo "$1" >> "$T/tasindi"; echo "tasindi: $1"
+}
+while read -r d; do
+  if ! test -e "$C/$d" && ! test -L "$C/$d"; then
+    # stat EIO de "yok" görünür: ad üst dizinde duruyorsa okunamıyordur → üst dizini taşı.
+    ls -a "$C/$(dirname "$d")" 2>&1 | grep -qF -- "$(basename "$d")" || { echo "yok: $d"; continue; }
+    echo "okunamıyor: $d → üst dizin"; d=$(dirname "$d")
+  fi
+  if test -z "$YAP"; then echo "tasinacak: $d"; continue; fi
+  tasi "$d" && continue
+  u=$(dirname "$d"); echo "HATA: $d → üst dizin deneniyor: $u"
+  test -e "$C/$u" && tasi "$u" || echo "HATA kaldı: $d"
+done < "$T/tasi"
+if test -n "$YAP"; then
+  test -e "$Q/LISTE.txt" && chattr -i "$Q/LISTE.txt"
+  { echo "# $(date -u +%FT%TZ) VPS-yedek canli: bozuk inode tablosu bloğuna bağlı girdiler${KENDISI:+ (komşu bölge, girdinin kendisi)}."
+    echo "# Buraya taşındı; vps-cek.sh sağlam kopyayı VPS'ten yeniden çeker. Kullanma, silme."
+    sed 's/^/eio\t/' "$T/eio"; sed 's/^/tasindi\t/' "$T/tasindi"; } >> "$Q/LISTE.txt"
+  chattr +i "$Q/LISTE.txt"
+fi
+rm -rf "$T"

@@ -1,0 +1,41 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 18mm 16mm; }
+* { box-sizing: border-box; margin: 0; }
+body { color: #1d1d1b; font: 11pt/1.5 "Helvetica Neue", Arial, sans-serif; }
+h1 { font-size: 22pt; line-height: 1.15; }
+.alt { color: #55544f; margin: 6pt 0 18pt; }
+.adim { display: grid; grid-template-columns: 26pt 1fr; gap: 10pt; margin-bottom: 16pt; }
+.no { width: 26pt; height: 26pt; border-radius: 50%; background: #e4572e; color: #fff; font-weight: 800; font-size: 13pt; display: grid; place-items: center; }
+.adim b { display: block; font-size: 13pt; margin-bottom: 2pt; }
+.kod { font: 11pt/1.4 Menlo, monospace; background: #f1efe9; border: 1pt solid #cfccc4; border-left: 4pt solid #e4572e; padding: 9pt 11pt; border-radius: 4pt; margin: 6pt 0 3pt; white-space: pre; font-variant-ligatures: none; }
+.not { color: #55544f; font-size: 9.5pt; }
+.tus { display: inline-block; border: 1pt solid #1d1d1b; border-bottom-width: 2pt; border-radius: 3pt; padding: 0 4pt; font-size: 9.5pt; font-weight: 700; }
+pre { background: #262624; color: #e9e6dd; font: 9.5pt/1.45 Menlo, monospace; padding: 12pt 14pt; border-radius: 7pt; margin: 4pt 0 18pt; }
+.y { color: #8fd18f; font-weight: 700; } .v { color: #ffb347; font-weight: 700; }
+.son { border-top: 1.5pt solid #1d1d1b; padding-top: 8pt; color: #33322e; }
+</style></head><body>
+<h1>Seagate Personal Cloud ısınıyor ve kapanıyorsa</h1>
+<p class="alt">Betik NAS'ı kendisi bulur, diski ısıtan arka plan servislerini kapatır ve diskin boşta 5 dakika sonra durmasını sağlar. Senden yalnız NAS şifren istenir. Dosyalarına dokunulmaz.</p>
+
+<div class="adim"><div class="no">1</div><div><b>seagate_serinlet.py dosyasını İndirilenler klasörüne kaydet.</b>Mesajla gelen dosyayı indir; Mac onu kendiliğinden İndirilenler'e koyar.</div></div>
+<div class="adim"><div class="no">2</div><div><b>Terminal'i aç, bu komutu kopyalayıp yapıştır, Enter'a bas.</b>
+Terminal: <span class="tus">⌘</span> + <span class="tus">Boşluk</span> → "Terminal" yaz → Enter
+<div class="kod">python3 ~/Downloads/seagate_serinlet.py</div>
+<div class="not">"Geliştirici araçlarını yükle" penceresi çıkarsa Yükle de; kurulum bitince komutu tekrar yapıştır.</div></div></div>
+<div class="adim"><div class="no">3</div><div><b>NAS şifreni yaz, Enter'a bas.</b>Yazarken ekranda hiçbir şey görünmez, bu normal. Betik "Bitti." yazınca işin biter.</div></div>
+
+<pre>NAS aranıyor...
+  Bulundu: 192.168.1.45, kullanıcı: senin-adın
+
+NAS şifresi (yazarken görünmez, sonra Enter): <span class="v">← şifreni yaz</span>
+
+Sıcaklık: Disk 52°C, İşlemci 74°C
+  UPnP/DLNA (TV'ye medya yayını): <span class="y">KAPATILDI</span>
+  Seagate Media (telefon uygulaması): <span class="y">KAPATILDI</span>
+  Seagate Access (uzaktan erişim): <span class="y">KAPATILDI</span>
+Disk uyku: 5 dk <span class="y">AÇILDI</span>
+
+Bitti.</pre>
+
+<p class="son">Cihazı dik koy, etrafı açık olsun; modemin üstüne ya da dolaba koyma. Kullanmadığında 5 dakika sonra diskin sesi kesilmeli. Geri almak için: Panel → Ayarlar → Hizmetler / Güç.</p>
+</body></html>
