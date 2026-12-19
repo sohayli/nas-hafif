@@ -29,7 +29,11 @@ arkadas/nas-hafif-kurulum/*.pdf
 yt_arsiv.py
 
 # Seagate'in kendi web arayüzü kodu (üçüncü taraf, telifli)
-ui/
+/ui/
 
 # varsayılan panel parolası (derlemede -ldflags ile gömülür; repoda yok)
 varsayilan-parola
+
+# üretilen güncelleme paketleri
+guncelleme/cikti/
+*.nhp
