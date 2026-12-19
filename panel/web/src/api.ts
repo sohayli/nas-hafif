@@ -6,6 +6,10 @@ export type Durum = {
   tv: { acik: boolean; klasor: string; hata: string }; adres: string[] | null; ag_tx: number; ag_rx: number; cpu: number; saat: number; kullanici: string
 }
 export type GucPlan = { plan: { acik: boolean; kapan: string; uyan: string; ofset: number }; sonraki_kapan: number; sonraki_uyan: number }
+export type GuncellemeDurum = {
+  sistem: string; panel: string; hazir: { surum: string } | null
+  asama: "" | "kuruluyor" | "yeniden"; hata: string; basla: number
+}
 export type Ornek = { t: number; c: number; d: number; tx: number; rx: number; cpu: number }
 export type Oge = { ad: string; klasor: boolean; boyut: number; degisim: number }
 export type CopOge = { kimlik: string; yol: string; klasor: boolean; boyut: number; zaman: number }
@@ -31,16 +35,22 @@ export const q = (yol: string) => encodeURIComponent(yol)
 
 // yukle: XHR (fetch yükleme ilerlemesi vermez)
 export function yukle(klasor: string, dosyalar: File[], ilerleme: (oran: number) => void) {
+  const fd = new FormData()
+  dosyalar.forEach((d) => fd.append("dosya", d, d.name))
+  return xhrGonder(`/api/dosya/yukle?yol=${q(klasor)}`, fd, ilerleme)
+}
+
+export const paketYukle = (d: File, ilerleme: (oran: number) => void) => xhrGonder("/api/guncelleme/yukle", d, ilerleme)
+
+function xhrGonder(yol: string, govde: FormData | File, ilerleme: (oran: number) => void) {
   return new Promise<void>((tamam, ret) => {
-    const fd = new FormData()
-    dosyalar.forEach((d) => fd.append("dosya", d, d.name))
     const x = new XMLHttpRequest()
-    x.open("POST", `/api/dosya/yukle?yol=${q(klasor)}`)
+    x.open("POST", yol)
     x.setRequestHeader("X-NAS", "1")
     x.upload.onprogress = (e) => e.lengthComputable && ilerleme(e.loaded / e.total)
     x.onload = () => (x.status === 200 ? tamam() : ret(new Error(JSON.parse(x.responseText || "{}").hata || x.status)))
     x.onerror = () => ret(new Error("bağlantı koptu"))
-    x.send(fd)
+    x.send(govde)
   })
 }
 

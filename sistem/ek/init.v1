@@ -35,6 +35,8 @@ mkdir -p /etc/dropbear && dropbear -R
 /usr/sbin/isi-bekci &
 
 if [ $VERI = 1 ]; then
+  # Mevcut swap ya da güncelleyicinin hazırladığı dosya; açılışta bölüm/dosya oluşturulmaz.
+  nas-bellek uygula 2>&1 | logger -t nas-bellek
   # Kullanıcı adı: arkadaş kurulumu Seagate kullanıcı adını yazar; yoksa hayli. SSH anahtarı imajda değil, veride.
   K=$(cat /data/.nas-hafif/kullanici 2>/dev/null); case "$K" in ''|*[!a-z0-9_-]*) K=hayli ;; esac
   adduser -D -H -u 1000 -s /bin/false $K 2>/dev/null
@@ -53,6 +55,8 @@ if [ $VERI = 1 ]; then
   if [ -f /data/.nas-hafif/vps-yedek/crontab ] && [ ! -f /data/.nas-hafif/vps-yedek/dur ]; then
     grep -Fq /vps-cek.sh /etc/crontabs/root 2>/dev/null || cat /data/.nas-hafif/vps-yedek/crontab >> /etc/crontabs/root
   fi
+  # Günlük, modelsiz kontrol. Sağlıklı durumda diske yazmaz.
+  grep -Fq nas-saglik /etc/crontabs/root 2>/dev/null || echo '15 9 * * * /usr/sbin/nas-saglik' >> /etc/crontabs/root
   crond
   # Panel bekçisi: çökerse yeniden başlatır. Yama (/data/.nas-hafif/yama/nas-panel) varsa onu çalıştırır; yama 10 sn içinde
   # düşerse ".bozuk" işaretlenir ve gömülü sağlam panele dönülür. Yama = derleme/yeniden açılış gerektirmeyen güncelleme.
@@ -69,6 +73,8 @@ else
 fi
 # PID 1 kabuk: busybox reboot/poweroff sinyal yollar (TERM/USR2). Veriyi temiz ayırıp kapan.
 kapat() { echo "nas-hafif kapanıyor ($1)"; killall smbd isi-bekci udhcpc 2>/dev/null; kill $BEKCI 2>/dev/null; killall nas-panel 2>/dev/null; sleep 2; sync
+  # Dosya takası /data ayrılmadan önce bırakılmalı. Başarısızsa diski uyutma/ayırma.
+  if ! nas-bellek kapat; then logger -t nas-bellek 'Kapanma durdu: takas kapatılamadı'; return 1; fi
   umount /data/.nas-hafif/samba/msg.sock 2>/dev/null; umount /data 2>/dev/null; losetup -d /dev/loop0 2>/dev/null; sync; [ $1 = uyu ] && uyu; $1 -f; }
 # Zamanlanmış kapanma (panel /run/uyan + USR1): güç KESİLMEZ (kesilince saat alarmı kartı açamıyor, 15.11 denendi;
 # Seagate de soft_poweroff ile bekliyordu). Disk durur, ağ kapanır; uyanma saatinde ya da güç düğmesinde yeniden başlar.

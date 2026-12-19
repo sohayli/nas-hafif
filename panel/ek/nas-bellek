@@ -1,0 +1,115 @@
+#!/bin/sh
+# Bölüm biçimlendirilmez. Yeni dosya takası yalnız açık hazirla adımında üretilir.
+set -u
+PROC=${NAS_BELLEK_PROC:-/proc}
+DEV=${NAS_BELLEK_SWAP:-/dev/sda7}
+SYS=${NAS_BELLEK_SYS:-/sys}
+DATA=${NAS_BELLEK_DATA:-/data}
+DIZ=$DATA/.nas-hafif
+DOSYA=$DIZ/swapfile
+DRY=0; KILIT=0; YENI=0
+[ "${2:-}" = --dry-run ] && DRY=1
+hata() { echo "nas-bellek: $*" >&2; return 1; }
+aktif() { awk -v d="$1" 'NR>1 && $1==d {found=1} END {exit !found}' "$PROC/swaps"; }
+imza() { blkid "$1" 2>/dev/null | grep -Eq '(^|[[:space:]])TYPE="swap"([[:space:]]|$)'; }
+bolum() {
+  # Yok veya başka dosya sistemi: dosya takasına geç. Swap imzası varsa anomali hata.
+  [ -b "$DEV" ] && imza "$DEV" || return 2
+  boy=$(cat "$SYS/class/block/sda7/size") || return 1
+  case "$boy" in ''|*[!0-9]*) hata 'bölüm boyutu geçersiz'; return 1;; esac
+  [ "$boy" -ge 524288 ] && [ "$boy" -le 2097152 ] || { hata 'beklenmeyen bölüm boyutu'; return 1; }
+  awk -v d="$DEV" '$1==d {found=1} END {exit found}' "$PROC/mounts" || { hata 'swap bölümü bağlı'; return 1; }
+  HEDEF=$DEV
+}
+veri_dogrula() {
+  [ ! -L "$DATA" ] && [ -d "$DATA" ] || { hata 'veri dizini geçersiz'; return 1; }
+  awk -v d="$DATA" '$2==d && $3=="ext4" && (","$4",") ~ /,rw,/ {ok=1} END {exit !ok}' "$PROC/mounts" || { hata '/data ext4 ve rw bağlı olmalı'; return 1; }
+  [ ! -L "$DIZ" ] && [ -d "$DIZ" ] || { hata 'ayar dizini yok veya sembolik bağ'; return 1; }
+  for guvenli in "$DATA" "$DIZ"; do
+    [ "$(stat -c %u "$guvenli")" = 0 ] || { hata 'veri/ayar dizini root sahibi olmalı'; return 1; }
+    izin=$(stat -c %a "$guvenli") || return 1
+    case "$izin" in *[!0-7]*|'') return 1;; esac
+    [ $((0$izin & 0022)) -eq 0 ] || { hata 'veri/ayar dizini başkalarınca yazılabilir'; return 1; }
+  done
+}
+dosya_dogrula() {
+  [ ! -L "$DOSYA" ] && [ -f "$DOSYA" ] || { hata 'hazırlanmış takas dosyası yok veya sembolik bağ'; return 1; }
+  [ "$(stat -c '%u:%a:%s:%h' "$DOSYA")" = '0:600:1073741824:1' ] || { hata 'takas dosyası sahiplik/izin/boyut/bağ sayısı geçersiz'; return 1; }
+  imza "$DOSYA" || { hata 'takas dosyasının imzası geçersiz; üzerine yazılmadı'; return 1; }
+  HEDEF=$DOSYA
+}
+sec() {
+  bolum; sonuc=$?
+  [ "$sonuc" = 0 ] && return 0
+  [ "$sonuc" = 2 ] || return 1
+  veri_dogrula && dosya_dogrula
+}
+temizle() {
+  [ "$YENI" = 0 ] || rm -f "$DOSYA"
+  [ "$KILIT" = 0 ] || rmdir "$DIZ/.swap-hazirla.lock"
+}
+hazirla() {
+  bolum; sonuc=$?
+  [ "$sonuc" = 0 ] && { echo "Mevcut bölüm hazır: $DEV"; return 0; }
+  [ "$sonuc" = 2 ] || return 1
+  veri_dogrula || return 1
+  if [ -e "$DOSYA" ] || [ -L "$DOSYA" ]; then dosya_dogrula; return $?; fi
+  bos=$(df -Pk "$DATA" | awk 'END {print $4}')
+  case "$bos" in ''|*[!0-9]*) hata 'boş alan okunamadı'; return 1;; esac
+  [ "$bos" -ge 1310720 ] || { hata 'en az 1,25 GiB boş alan gerekli'; return 1; }
+  [ "$DRY" = 0 ] || { echo "1 GiB takas dosyası hazırlanacak: $DOSYA (kuru çalışma)"; return 0; }
+  mkdir "$DIZ/.swap-hazirla.lock" || { hata 'başka hazırlama işlemi veya eski kilit var'; return 1; }
+  KILIT=1
+  trap temizle EXIT
+  trap 'exit 1' HUP INT TERM
+  # noclobber mevcut dosya/bağ üstüne yazmayı engeller; dizin yalnız root yazabilir.
+  (umask 077; set -C; : > "$DOSYA") || { hata 'dosya münhasır oluşturulamadı'; return 1; }
+  YENI=1
+  chmod 600 "$DOSYA" && dd if=/dev/zero of="$DOSYA" bs=1048576 count=1024 &&
+    [ "$(stat -c '%u:%a:%s:%h' "$DOSYA")" = '0:600:1073741824:1' ] &&
+    mkswap "$DOSYA" && dosya_dogrula || { hata 'takas hazırlama başarısız; yeni dosya temizleniyor'; return 1; }
+  YENI=0
+  echo "Hazır: $DOSYA; etkinleştirme: nas-bellek uygula"
+}
+ayar() {
+  anahtar=$1; deger=$2
+  eski=$(cat "$PROC/sys/vm/$anahtar") || return 1
+  echo "$anahtar: $eski -> $deger"
+  [ "$DRY" = 1 ] || printf '%s\n' "$deger" > "$PROC/sys/vm/$anahtar"
+}
+[ "$DEV" = /dev/sda7 ] || { hata 'yalnız /dev/sda7 kabul edilir'; exit 1; }
+case "${1:-kontrol}" in
+  kontrol)
+    for k in min_free_kbytes dirty_background_bytes dirty_bytes swappiness vfs_cache_pressure; do
+      printf '%s=' "$k"; cat "$PROC/sys/vm/$k" || exit 1
+    done
+    cat "$PROC/swaps"
+    ;;
+  hazirla) hazirla || exit 1;;
+  uygula)
+    # Takas olmasa da yazma sınırları uygulanır; eksik takas yine hata kodudur.
+    HEDEF=''; sec || HEDEF=''
+    for k in min_free_kbytes dirty_background_bytes dirty_bytes swappiness; do
+      [ -w "$PROC/sys/vm/$k" ] || { hata "$k yazılamıyor"; exit 1; }
+    done
+    ayar min_free_kbytes 16384 && ayar dirty_background_bytes 8388608 &&
+      ayar dirty_bytes 33554432 && ayar swappiness 10 || exit 1
+    [ -n "$HEDEF" ] || { hata 'takas yok; yalnız bellek sınırları uygulandı'; exit 1; }
+    if aktif "$HEDEF"; then echo "$HEDEF takası zaten etkin"
+    elif [ "$DRY" = 1 ]; then echo "swapon $HEDEF (kuru çalışma)"
+    else swapon "$HEDEF" || { hata 'swapon başarısız; bellek ayarları uygulandı, takas açılmadı'; exit 1; }
+      aktif "$HEDEF" || { hata 'swapon sonrası takas doğrulanamadı'; exit 1; }
+    fi
+    ;;
+  kapat)
+    for hedef in "$DEV" "$DOSYA"; do
+      if aktif "$hedef"; then
+        if [ "$DRY" = 1 ]; then echo "swapoff $hedef (kuru çalışma)"
+        else swapoff "$hedef" || { hata 'swapoff başarısız'; exit 1; }
+          if aktif "$hedef"; then hata 'takas hâlâ etkin'; exit 1; fi
+        fi
+      fi
+    done
+    ;;
+  *) echo 'Kullanım: nas-bellek kontrol|hazirla|uygula|kapat [--dry-run]' >&2; exit 2;;
+esac

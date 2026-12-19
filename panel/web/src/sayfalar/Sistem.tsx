@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { al, gonder, sure, tarih, type GucPlan } from "@/api"
+import { al, gonder, paketYukle, sure, tarih, type GucPlan, type GuncellemeDurum } from "@/api"
 import type { SayfaProps } from "@/App"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
@@ -70,6 +70,8 @@ export default function Sistem({ durum: d, yenile, git }: SayfaProps) {
 
       <ZamanliGuc kalici={d.kalici} />
 
+      <Guncelleme />
+
       <Card>
         <CardHeader><CardTitle className="text-base">Bilgi</CardTitle></CardHeader>
         <CardContent className="grid gap-1 text-sm text-muted-foreground">
@@ -130,6 +132,77 @@ function ZamanliGuc({ kalici }: { kalici: boolean }) {
         {!kalici && <p className="text-sm text-muted-foreground">Önce yukarıdan nas-hafif'i kalıcı yap: yoksa sabah Seagate sistemi açılır.</p>}
         {acik && p && <p className="text-sm text-muted-foreground">Sıradaki kapanma {tarih(p.sonraki_kapan)}, açılma {tarih(p.sonraki_uyan)}.</p>}
       </CardContent>
+    </Card>
+  )
+}
+
+// Güncelleme: imzalı .nhp paketi yüklenir, NAS sınar, kurulur. Dosyalar ve ayarlar yerinde kalır.
+function Guncelleme() {
+  const [g, setG] = useState<GuncellemeDurum | null>(null)
+  const [oran, setOran] = useState<number | null>(null)
+  const [onay, setOnay] = useState(false)
+  const [bekle, setBekle] = useState<number | null>(null) // kurulum başladığındaki panelin açılış saati
+  const secici = useRef<HTMLInputElement>(null)
+  const oku = () => al<GuncellemeDurum>("/api/guncelleme").then((y) => { setG(y); return y })
+  useEffect(() => { oku().then((y) => y.asama && setBekle(y.basla)).catch(() => {}) }, [])
+
+  useEffect(() => {
+    if (bekle === null) return
+    const z = setInterval(() => {
+      oku().then((y) => {
+        if (y.basla !== bekle) { toast.success("Güncelleme kuruldu"); setBekle(null); setTimeout(() => location.reload(), 1500) }
+        else if (y.hata) { toast.error(y.hata); setBekle(null) }
+      }).catch(() => {}) // yeniden başlarken cevap yok
+    }, 3000)
+    return () => clearInterval(z)
+  }, [bekle])
+
+  const sec = async (d?: File) => {
+    if (!d) return
+    setOran(0)
+    try { await paketYukle(d, setOran) } catch (e) { toast.error((e as Error).message) }
+    setOran(null)
+    if (secici.current) secici.current.value = ""
+    oku().catch(() => {})
+  }
+  const kur = async () => {
+    try { await gonder("/api/guncelleme/kur"); setBekle(g!.basla) } catch (e) { toast.error((e as Error).message) }
+  }
+  const h = g?.hazir
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Güncelleme</CardTitle>
+        <CardDescription>Güncelleme paketini (.nhp) seç. Dosyaların, parolan ve ayarların yerinde kalır.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <input ref={secici} type="file" accept=".nhp" className="hidden" aria-label="Güncelleme paketi" onChange={(e) => sec(e.target.files?.[0])} />
+        {bekle !== null ? (
+          <p role="status" className="text-sm">Kuruluyor. Sayfa yaklaşık 10 saniyede kendiliğinden yenilenir.</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" disabled={!g || oran !== null} onClick={() => secici.current?.click()}>
+              {oran === null ? "Paket seç" : oran < 1 ? `Yükleniyor %${Math.round(oran * 100)}` : "Paket sınanıyor…"}
+            </Button>
+            {h && oran === null && <Button onClick={() => setOnay(true)}>Kur: {h.surum}</Button>}
+          </div>
+        )}
+        {h && bekle === null && <p className="text-sm text-muted-foreground">NAS yeniden başlamaz, dosya paylaşımı sürer.</p>}
+        {g?.hata && bekle === null && <p role="alert" className="text-sm text-destructive">{g.hata}</p>}
+        {g?.panel && <p className="text-sm text-muted-foreground">Panel sürümü {g.panel}</p>}
+      </CardContent>
+      <AlertDialog open={onay} onOpenChange={setOnay}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{h?.surum} kurulsun mu?</AlertDialogTitle>
+            <AlertDialogDescription>Panel birkaç saniye kapanır. Dosya paylaşımı sürer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction onClick={kur}>Kur</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   )
 }

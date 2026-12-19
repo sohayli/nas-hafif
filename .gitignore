@@ -37,3 +37,8 @@ varsayilan-parola
 # üretilen güncelleme paketleri
 guncelleme/cikti/
 *.nhp
+
+# yerel: açılış bölümüne yazan çekirdek güncelleyicisi (yayımlanmıyor)
+guncelleme/cekirdek/
+sistem/test/guncelleme-test.sh
+.github/workflows/guncelleme.yml

@@ -6,6 +6,7 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -39,6 +40,9 @@ func main() {
 		case "parola": // stdin: iki satır (Mac `nas parola` → ssh nas-ayar parola → buraya)
 			parolaStdin()
 			return
+		case "surum": // güncelleme ekranı yeni paneli kurmadan önce bununla sınar
+			fmt.Println(panelSurum)
+			return
 		case "varsayilan":
 			if err := parolaAyarla(varsayilanParola, true); err != nil {
 				log.Fatal(err)
@@ -51,6 +55,7 @@ func main() {
 			log.Print("varsayılan parola: ", err)
 		}
 	}
+	go ekUygula()
 	tvAcilis()
 	go mdnsBekci()
 	go olcer()
@@ -68,6 +73,9 @@ func main() {
 	api.HandleFunc("POST /api/saat", ayarSaat)
 	api.HandleFunc("GET /api/guc-plan", planAl)
 	api.HandleFunc("POST /api/guc-plan", planKaydet)
+	api.HandleFunc("GET /api/guncelleme", guncellemeDurum)
+	api.HandleFunc("POST /api/guncelleme/yukle", guncellemeYukle)
+	api.HandleFunc("POST /api/guncelleme/kur", guncellemeKur)
 	api.HandleFunc("GET /api/foto", fotoDurum)
 	api.HandleFunc("POST /api/foto", fotoBaslat)
 	api.HandleFunc("GET /api/dosya/liste", dosyaListe)

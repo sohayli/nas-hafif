@@ -1,0 +1,71 @@
+#!/bin/sh
+# 18.12: disk 55/58 C -> 500/240 Mbit; hizlanma ancak 120 sn kesintisiz sogumadan sonra.
+# /run durumu RAM'dedir: bekci yeniden baslasa bile kisit korunur; soguma yeniden sayilir.
+KADEME=0; SOGUMA=-1; ASIRI=0
+
+# Saf durum makinesi: c/d = derece, -1 = bu turda guvenilir olcum yok; simdi = uptime.
+# Gecersiz veya uyuyan disk olcumu soguma kaniti degildir. Eski olcum kapatma sayacina girmez.
+adim() {
+  if [ "$c" -ge 105 ] || [ "$d" -ge 68 ]; then ASIRI=$((ASIRI+1)); else ASIRI=0; fi
+  hedef=0
+  if [ "$c" -ge 100 ] || [ "$d" -ge 58 ]; then hedef=2
+  elif [ "$d" -ge 55 ]; then hedef=1; fi
+  if [ "$hedef" -gt "$KADEME" ]; then
+    KADEME=$hedef; SOGUMA=-1
+  elif [ "$KADEME" -gt 0 ]; then
+    esik=52; [ "$KADEME" -eq 2 ] && esik=55
+    if [ "$c" -gt 0 ] && [ "$c" -lt 95 ] && [ "$d" -gt 0 ] && [ "$d" -lt "$esik" ]; then
+      [ "$SOGUMA" -lt 0 ] && SOGUMA=$simdi
+      if [ $((simdi-SOGUMA)) -ge 120 ]; then KADEME=$((KADEME-1)); SOGUMA=-1; fi
+    else SOGUMA=-1; fi
+  else SOGUMA=-1; fi
+}
+# Testler yalniz durum makinesini yukler; donanima dokunmaz.
+[ "${1:-}" = --test-library ] && return 0
+
+sicaklik() {
+  deger=$(cat "$1" 2>/dev/null)
+  case "$deger" in ''|*[!0-9]*) echo -1; return ;; esac
+  if [ "$deger" -gt 0 ] && [ "$deger" -le 150000 ]; then echo $((deger/1000)); else echo -1; fi
+}
+io() { awk '$3=="sda"{print $4" "$8}' /proc/diskstats; }
+# Durum dosyasi calistirilmaz, yalniz izin verilen sayi okunur.
+read -r onceki < /run/isi-kademe 2>/dev/null || onceki=0
+case "$onceki" in 0|1|2) KADEME=$onceki ;; esac
+KIS=x; SON=""; disk_goster=0
+while true; do
+  c=$(sicaklik /sys/class/thermal/thermal_zone0/temp); d=-1
+  disk_durum=$(hdparm -C /dev/sda 2>/dev/null)
+  if echo "$disk_durum" | grep -q active; then
+    if [ "$(io)" != "$SON" ]; then
+      # SCT sicaklik okumasi disk bos zaman sayacini sifirlar. Yalniz gercek G/C varsa oku.
+      for h in /sys/class/hwmon/hwmon*; do
+        [ "$(cat "$h/name" 2>/dev/null)" = drivetemp ] && d=$(sicaklik "$h/temp1_input")
+      done
+      SON=$(io)
+      [ "$d" -gt 0 ] && disk_goster=$d
+    fi
+  elif echo "$disk_durum" | grep -q standby; then disk_goster=0; fi
+  simdi=$(cut -d. -f1 /proc/uptime)
+  adim
+  if [ "$ASIRI" -ge 3 ]; then
+    logger -t isi "KAPANIYOR islemci=${c}C disk=${d}C (3 ardisik asiri isi olcumu)"
+    kill -USR2 1; sleep 300
+  fi
+  case "$KADEME" in 2) hiz=240mbit ;; 1) hiz=500mbit ;; *) hiz="" ;; esac
+  if [ "$hiz" != "$KIS" ]; then
+    tc qdisc del dev eth0 root 2>/dev/null; tc qdisc del dev eth0 ingress 2>/dev/null
+    basari=1
+    if [ -n "$hiz" ]; then
+      tc qdisc add dev eth0 root tbf rate "$hiz" burst 256k latency 50ms || basari=0
+      tc qdisc add dev eth0 handle ffff: ingress || basari=0
+      tc filter add dev eth0 parent ffff: protocol ip u32 match u32 0 0 police rate "$hiz" burst 256k drop flowid :1 || basari=0
+    fi
+    if [ "$basari" -eq 1 ]; then
+      logger -t isi "islemci=${c}C disk=${disk_goster}C hiz=${hiz:-tam}"; KIS=$hiz
+    else logger -t isi "HATA: hiz siniri uygulanamadi; sonraki turda tekrar denenecek"; fi
+  fi
+  echo "$KADEME" > /run/isi-kademe.yeni && mv /run/isi-kademe.yeni /run/isi-kademe
+  echo "islemci=${c}C disk=${disk_goster}C hiz=${hiz:-tam}" > /run/isi
+  sleep 30
+done

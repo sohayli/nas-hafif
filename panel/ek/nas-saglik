@@ -1,0 +1,43 @@
+#!/bin/sh
+# Günlük modelsiz kontrol. Onarım komutunun çıkışı değil, sonuç tekrar ölçülür.
+set -u
+LOCK=/run/nas-saglik.lock
+mkdir "$LOCK" 2>/dev/null || exit 0
+trap 'rmdir "$LOCK"' 0
+trap 'exit 1' HUP INT TERM
+sorun=0
+bellek_iyi() {
+  for cift in min_free_kbytes:16384 dirty_background_bytes:8388608 dirty_bytes:33554432 swappiness:10; do
+    k=${cift%:*}; v=${cift#*:}
+    [ "$(cat /proc/sys/vm/"$k" 2>/dev/null)" = "$v" ] || return 1
+  done
+  awk 'NR>1 && ($1=="/dev/sda7" || $1=="/data/.nas-hafif/swapfile") {ok=1} END {exit !ok}' /proc/swaps
+}
+isi_iyi() {
+  pidof isi-bekci >/dev/null || return 1
+  simdi=$(date +%s); son=$(stat -c %Y /run/isi 2>/dev/null || echo 0)
+  case "$son" in ''|*[!0-9]*) return 1;; esac
+  yas=$((simdi-son))
+  [ "$yas" -ge 0 ] && [ "$yas" -le 150 ] &&
+    grep -Eq '^islemci=-?[0-9]+C disk=[0-9]+C hiz=(tam|240mbit|500mbit)$' /run/isi
+}
+if ! bellek_iyi; then
+  nas-bellek uygula >/run/nas-saglik-bellek.log 2>&1
+  if bellek_iyi; then logger -t nas-saglik 'Bellek ayarları/takas onarıldı'
+  else logger -t nas-saglik 'HATA: bellek/takas onarılamadı; /run/nas-saglik-bellek.log'; sorun=1; fi
+fi
+if ! isi_iyi; then
+  for p in $(pidof isi-bekci 2>/dev/null); do kill "$p" 2>/dev/null; done
+  sleep 1
+  if pidof isi-bekci >/dev/null; then
+    logger -t nas-saglik 'HATA: eski ısı bekçisi durmadı; ikinci süreç başlatılmadı'; sorun=1
+  else
+    /usr/sbin/isi-bekci </dev/null >/dev/null 2>&1 &
+    # İlk ölçüm donanım okumasını bekleyebilir; en fazla 10 saniye.
+    n=0
+    while [ "$n" -lt 10 ]; do sleep 1; isi_iyi && break; n=$((n+1)); done
+    if isi_iyi; then logger -t nas-saglik 'Isı bekçisi yeniden başlatıldı ve ölçümü doğrulandı'
+    else logger -t nas-saglik 'HATA: ısı bekçisi ölçüm üretmedi'; sorun=1; fi
+  fi
+fi
+exit "$sorun"
