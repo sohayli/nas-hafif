@@ -8,12 +8,15 @@ import (
 	"image/draw"
 	"image/png"
 	"io"
+	"io/fs"
 	"log"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +36,30 @@ var (
 	tvSrv  *dms.Server
 	tvHata string
 )
+
+// tvFS: TV'ye açılan dosya ağacı, yedek klasörleri çıkarılmış.
+type tvFS struct{ fs.FS }
+
+var tvGizli = []string{"mac-arsiv", "VPS-yedek", "GoogleDrive"}
+
+func tvGizliMi(ad string) bool {
+	return slices.ContainsFunc(strings.Split(ad, "/"), func(p string) bool { return slices.Contains(tvGizli, p) })
+}
+
+func (f tvFS) Open(ad string) (fs.File, error) {
+	if tvGizliMi(ad) {
+		return nil, &fs.PathError{Op: "open", Path: ad, Err: fs.ErrNotExist}
+	}
+	return f.FS.Open(ad)
+}
+
+func (f tvFS) ReadDir(ad string) ([]fs.DirEntry, error) {
+	if tvGizliMi(ad) {
+		return nil, &fs.PathError{Op: "readdir", Path: ad, Err: fs.ErrNotExist}
+	}
+	g, err := fs.ReadDir(f.FS, ad)
+	return slices.DeleteFunc(g, func(e fs.DirEntry) bool { return tvGizliMi(e.Name()) }), err
+}
 
 func tvDosya() string { return filepath.Join(ayarDiz, "tv.json") }
 
@@ -76,9 +103,9 @@ func tvUygula(a tvAyar) error {
 	s := &dms.Server{
 		HTTPConn: ln, FriendlyName: "nas-hafif", RootObjectPath: kok,
 		NoTranscode: true, NoProbe: true, IgnoreHidden: true, IgnoreUnreadable: true,
-		// 19.11.2026: Mac arşivi (61 bin dosya, yüklenmiş video paketleri) TV'de
-		// listelenmez; TV her açılışta tüm ağacı tarayıp diski uyandırıyordu.
-		IgnorePaths:    []string{"mac-arsiv"},
+		// Yedek klasörleri TV'ye hiç görünmez: TV bütün ağacı tarayıp diski uyanık tutuyordu.
+		// dms IgnorePaths kullanılmaz: v1.8 yolu başında "/" olmadan verdiği için kök klasörde eşleşmiyor.
+		FS:             tvFS{os.DirFS(kok)},
 		NotifyInterval: 30 * time.Minute,
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		AllowedIpNets:  yerelAglar(), // boş liste = dms herkesi reddeder (15.11 TV "bağlantı kesildi")
